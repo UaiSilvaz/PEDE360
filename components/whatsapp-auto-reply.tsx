@@ -35,7 +35,7 @@ function Editor({
       <p>
         {data.connected
           ? `WhatsApp conectado: ${data.businessPhone}.`
-          : "Você pode preparar sua mensagem agora. Os envios começam após conectar o WhatsApp oficial abaixo."}
+          : "Você pode preparar sua mensagem agora. Os envios começam após conectar o WhatsApp oficial nesta página."}
       </p>
       <span className="muted">
         {!data.enabled
@@ -82,8 +82,7 @@ function Editor({
           />
         </label>
         <p className="muted">
-          O link do seu cardápio é incluído automaticamente. Cada nova mensagem
-          de um cliente recebe esta resposta.
+          O link do seu cardápio é incluído automaticamente. Inclua na mensagem como falar com a equipe, por exemplo, “Para falar com a loja, responda a esta mensagem”.
         </p>
         <div
           className="panel compact"

@@ -7,6 +7,8 @@ import { statusLabels, typeLabels, type OrderView } from "@/lib/view-types";
 import { whatsappLink } from "@/lib/whatsapp/link";
 import Modal from "./shared/modal";
 import CourierPicker from "./courier-picker";
+import { useWorkspace } from "./workspace-context";
+import { can, canChangeOrderStatus } from "@/lib/security/permissions";
 const next: Record<string, string> = {
   RECEIVED: "CONFIRMED",
   CONFIRMED: "PREPARING",
@@ -14,14 +16,26 @@ const next: Record<string, string> = {
   READY: "DELIVERING",
   DELIVERING: "FINISHED",
 };
-export default function OrdersLive() {
-  const r = useResource<OrderView[]>("/api/orders", 5000);
+export default function OrdersLive({
+  overview = false,
+}: {
+  overview?: boolean;
+}) {
+  const { user } = useWorkspace();
+  const r = useResource<OrderView[]>(
+    overview ? "/api/orders?view=active" : "/api/orders",
+    5000,
+  );
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
   const [selectedId, setSelectedId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const selected = r.data?.find((o) => o.id === selectedId);
+  const nextStatus =
+    selected?.status === "READY" && selected.type !== "DELIVERY"
+      ? "FINISHED"
+      : selected && next[selected.status];
   async function update(order: OrderView, status: string) {
     if (
       status === "CANCELED" &&
@@ -43,48 +57,53 @@ export default function OrdersLive() {
     }
   }
   if (r.loading || r.error) return <ResourceState {...r} retry={r.refresh} />;
-  const list = (r.data || []).filter(
-    (o) =>
-      (!status || o.status === status) &&
-      (!type || o.type === type) &&
-      (String(o.code) + " " + o.customer?.name + " " + o.customer?.phone)
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+  const orders = r.data || [];
+  const list = overview
+    ? orders
+    : orders.filter(
+        (o) =>
+          (!status || o.status === status) &&
+          (!type || o.type === type) &&
+          (String(o.code) + " " + o.customer?.name + " " + o.customer?.phone)
+            .toLowerCase()
+            .includes(query.toLowerCase()),
+      );
   return (
     <>
-      <div className="orders-filters">
-        <input
-          aria-label="Buscar pedido"
-          placeholder="Pedido, cliente ou telefone"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <select
-          aria-label="Status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="">Todos os status</option>
-          {Object.entries(statusLabels).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Modalidade"
-          value={type}
-          onChange={(e) => setType(e.target.value)}
-        >
-          <option value="">Todas as modalidades</option>
-          {Object.entries(typeLabels).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v}
-            </option>
-          ))}
-        </select>
-      </div>
+      {!overview && (
+        <div className="orders-filters">
+          <input
+            aria-label="Buscar pedido"
+            placeholder="Pedido, cliente ou telefone"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label="Status"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">Todos os status</option>
+            {Object.entries(statusLabels).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Modalidade"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">Todas as modalidades</option>
+            {Object.entries(typeLabels).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
       <div className="live-orders">
         {list.map((order) => (
           <button
@@ -118,8 +137,8 @@ export default function OrdersLive() {
       </div>
       {!list.length && (
         <div className="empty-state">
-          <h3>Nenhum pedido encontrado</h3>
-          <p>Pedidos do cardápio e do PDV aparecem aqui automaticamente.</p>
+          <h3>{overview ? "Nenhum pedido em andamento" : "Nenhum pedido encontrado"}</h3>
+          <p>{overview ? "Os pedidos novos aparecem aqui." : "Tente mudar os filtros da busca."}</p>
         </div>
       )}
       {selected && (
@@ -172,7 +191,7 @@ export default function OrdersLive() {
             </div>
             <p>Pagamento: {selected.paymentMethod} · a receber / conferir</p>
             {selected.notes && <p>Observações: {selected.notes}</p>}
-            {selected.type === "DELIVERY" &&
+            {can(user.role, "dispatch") && selected.type === "DELIVERY" &&
               !["FINISHED", "CANCELED"].includes(selected.status) && (
                 <CourierPicker
                   orderId={selected.id}
@@ -207,31 +226,17 @@ export default function OrdersLive() {
                     Conversar no WhatsApp
                   </a>
                 )}
-              {next[selected.status] && (
+              {nextStatus && canChangeOrderStatus(user.role, nextStatus) && (
                 <button
                   className="primary-btn"
                   disabled={busy}
-                  onClick={() =>
-                    void update(
-                      selected,
-                      selected.status === "READY" &&
-                        selected.type !== "DELIVERY"
-                        ? "FINISHED"
-                        : next[selected.status],
-                    )
-                  }
+                  onClick={() => void update(selected, nextStatus)}
                 >
-                  {
-                    statusLabels[
-                      selected.status === "READY" &&
-                      selected.type !== "DELIVERY"
-                        ? "FINISHED"
-                        : next[selected.status]
-                    ]
-                  }
+                  {statusLabels[nextStatus]}
                 </button>
               )}
-              {!["FINISHED", "CANCELED"].includes(selected.status) && (
+              {canChangeOrderStatus(user.role, "CANCELED") &&
+                !["FINISHED", "CANCELED"].includes(selected.status) && (
                 <button
                   className="danger-btn"
                   disabled={busy}

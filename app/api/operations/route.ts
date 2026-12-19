@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { endpoint, ok, json, ApiError } from "@/lib/api";
 import { authorize } from "@/lib/security/auth";
 import { audit } from "@/lib/services/audit";
-import type { Permission } from "@/lib/security/permissions";
+import { can, type Permission } from "@/lib/security/permissions";
 const permissions: Record<string, Permission> = {
   customers: "customers",
   couriers: "orders.read",
@@ -12,12 +12,13 @@ const permissions: Record<string, Permission> = {
   cash: "finance",
   coupons: "catalog",
   summary: "orders.read",
+  report: "finance",
   audit: "audit",
   staff: "staff",
 };
 export const GET = endpoint(async (request) => {
   const kind = new URL(request.url).searchParams.get("kind") || "summary";
-  if (!permissions[kind])
+  if (!Object.hasOwn(permissions, kind))
     throw new ApiError(404, "NOT_FOUND", "Seção inválida.");
   const user = await authorize(request, permissions[kind]);
   const merchantId = user.merchantId;
@@ -105,6 +106,7 @@ export const GET = endpoint(async (request) => {
         take: 100,
       }),
     );
+  const showFinancials = can(user.role, "finance");
   const orders = await db.order.findMany({
     where: {
       merchantId,
@@ -112,15 +114,17 @@ export const GET = endpoint(async (request) => {
       createdAt: { gte: new Date(Date.now() - 7 * 86400000) },
     },
     select: {
-      total: true,
+      total: showFinancials,
       status: true,
       type: true,
       createdAt: true,
-      items: { select: { name: true, quantity: true, total: true } },
+      items: kind === "report" ? { select: { name: true, quantity: true, total: true } } : false,
     },
     orderBy: { createdAt: "desc" },
   });
-  const customers = await db.customer.count({ where: { merchantId } });
+  const customers = can(user.role, "customers")
+    ? await db.customer.count({ where: { merchantId } })
+    : null;
   return ok({ orders, customers });
 });
 const schema = z.discriminatedUnion("kind", [

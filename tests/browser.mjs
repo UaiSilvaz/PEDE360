@@ -7,7 +7,10 @@ const base = process.env.APP_URL || "http://localhost:3000";
 const slug = "browser-" + randomBytes(5).toString("hex");
 const password = randomBytes(24).toString("hex");
 const db = new PrismaClient();
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const browser = await chromium.launch({
+  channel: process.env.PEDE360_BROWSER_CHANNEL || "msedge",
+  headless: true,
+});
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
 });
@@ -43,10 +46,10 @@ try {
   await page.waitForURL(base + "/configuracoes/integracoes/whatsapp");
   await page.goto(base + "/painel");
   await page
-    .getByRole("heading", { name: "Seu negócio, mais leve." })
+    .getByRole("heading", { name: "Início", exact: true })
     .waitFor();
   await mkdir(".local/screenshots", { recursive: true });
-  await page.getByText("Monte seu cardápio", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Cadastrar produtos", exact: true }).waitFor();
   await page.waitForFunction(() => !document.querySelector(".skeleton-stack"));
   await page.screenshot({
     path: ".local/screenshots/home-desktop.png",
@@ -144,6 +147,13 @@ try {
   const shop = await publicContext.newPage();
   shop.on("pageerror", (e) => errors.push(e.message));
   await shop.goto(base + "/loja/" + slug);
+  for (const width of [320, 360, 390, 430]) {
+    await shop.setViewportSize({ width, height: 844 });
+    assert(await shop.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ), `cardápio tem rolagem horizontal em ${width}px`);
+  }
+  await shop.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("button", { name: "Pausar pedidos da loja" })
     .first()
@@ -177,10 +187,13 @@ try {
   await shop
     .getByRole("button", { name: "Continuar para identificação" })
     .click();
+  await shop.getByRole("button", { name: "Continuar", exact: true }).click();
+  await shop.getByText("Informe seu nome com pelo menos 2 caracteres.").waitFor();
+  await shop.getByText("Informe seu telefone com DDD, como (17) 99999-9999.").waitFor();
   await shop.getByLabel("Nome", { exact: true }).fill("Cliente mobile");
   await shop
     .getByLabel("Telefone / WhatsApp", { exact: true })
-    .fill("5511988887777");
+    .fill("(11) 98888-7777");
   await shop.getByRole("button", { name: "Continuar", exact: true }).click();
   await shop.getByRole("button", { name: "Continuar", exact: true }).click();
   await shop

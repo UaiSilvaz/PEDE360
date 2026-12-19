@@ -13,9 +13,10 @@ import {
   menuStyle,
   type MenuAppearance,
 } from "@/lib/menu-appearance";
-const presets = [
+const presets: { name: string; style: Partial<MenuAppearance>; colors: Partial<MenuAppearance> }[] = [
   {
     name: "PEDE360",
+    style: { layout: "list", fontFamily: "modern", fontSize: 16 },
     colors: {
       backgroundColor: "#f5f9f6",
       surfaceColor: "#ffffff",
@@ -27,6 +28,7 @@ const presets = [
   },
   {
     name: "Brasa",
+    style: { layout: "list", fontFamily: "modern", fontSize: 18 },
     colors: {
       backgroundColor: "#fff7ef",
       surfaceColor: "#ffffff",
@@ -38,6 +40,7 @@ const presets = [
   },
   {
     name: "Noturno",
+    style: { layout: "photos", fontFamily: "modern", fontSize: 16 },
     colors: {
       backgroundColor: "#121c18",
       surfaceColor: "#1d3026",
@@ -49,6 +52,7 @@ const presets = [
   },
   {
     name: "Açaí",
+    style: { layout: "photos", fontFamily: "rounded", fontSize: 18 },
     colors: {
       backgroundColor: "#f8f3fc",
       surfaceColor: "#ffffff",
@@ -56,6 +60,18 @@ const presets = [
       buttonColor: "#7832a0",
       buttonTextColor: "#ffffff",
       coverColor: "#a65bc4",
+    },
+  },
+  {
+    name: "Letra grande",
+    style: { layout: "list", fontFamily: "modern", fontSize: 20 },
+    colors: {
+      backgroundColor: "#f8faf8",
+      surfaceColor: "#ffffff",
+      textColor: "#141f19",
+      buttonColor: "#075c2c",
+      buttonTextColor: "#ffffff",
+      coverColor: "#075c2c",
     },
   },
 ];
@@ -99,7 +115,10 @@ export default function MenuAppearanceEditor({
   ) {
     onChange({ ...value, [key]: next });
   }
-  const textContrast = contrastRatio(value.textColor, value.surfaceColor);
+  const textContrast = Math.min(
+    contrastRatio(value.textColor, value.surfaceColor),
+    contrastRatio(value.textColor, value.backgroundColor),
+  );
   const buttonContrast = contrastRatio(
     value.buttonStyle === "outline" ? value.buttonColor : value.buttonTextColor,
     value.buttonStyle === "outline" ? value.surfaceColor : value.buttonColor,
@@ -134,7 +153,7 @@ export default function MenuAppearanceEditor({
                   type="button"
                   key={preset.name}
                   aria-label={`Aplicar tema ${preset.name}`}
-                  onClick={() => onChange({ ...value, ...preset.colors })}
+                  onClick={() => onChange({ ...value, ...preset.colors, ...preset.style })}
                 >
                   <span className="preset-swatches" aria-hidden="true">
                     {[
@@ -167,9 +186,8 @@ export default function MenuAppearanceEditor({
             </div>
             {(textContrast < 4.5 || buttonContrast < 4.5) && (
               <p className="appearance-contrast" role="status">
-                Para facilitar a leitura, use um texto mais claro ou escuro em
-                relação ao fundo
-                {buttonContrast < 4.5 ? " dos botões" : " dos cartões"}.
+                {textContrast < 4.5 && "Aumente o contraste entre o texto e o fundo do cardápio. "}
+                {buttonContrast < 4.5 && "Aumente o contraste entre o texto e o fundo dos botões."}
               </p>
             )}
           </fieldset>
@@ -239,9 +257,19 @@ export default function MenuAppearanceEditor({
           </fieldset>
           <fieldset>
             <legend>
-              <MousePointer2 size={18} /> Botões e cartões
+              <MousePointer2 size={18} /> Layout e botões
             </legend>
             <div className="appearance-form-grid">
+              <label>
+                Como mostrar os produtos
+                <select
+                  value={value.layout}
+                  onChange={(e) => field("layout", e.target.value as MenuAppearance["layout"])}
+                >
+                  <option value="list">Lista com nome e preço em destaque</option>
+                  <option value="photos">Grade com fotos em destaque</option>
+                </select>
+              </label>
               <label>
                 Estilo dos botões
                 <select
@@ -291,6 +319,7 @@ export default function MenuAppearanceEditor({
           </div>
           <div
             className="storefront custom-menu menu-preview"
+            data-menu-layout={value.layout}
             style={menuStyle(value)}
             aria-label="Prévia do cardápio"
           >

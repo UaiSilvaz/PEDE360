@@ -41,7 +41,7 @@ const groups: {
   items: [string, string, typeof Store, Permission][];
 }[] = [
   {
-    title: "DIA A DIA",
+    title: "OPERAÇÃO",
     items: [
       ["/painel", "Início", Home, "orders.read"],
       ["/pedidos", "Pedidos", ClipboardList, "orders.read"],
@@ -52,19 +52,19 @@ const groups: {
     ],
   },
   {
-    title: "CUIDAR DO NEGÓCIO",
+    title: "GESTÃO",
     items: [
       ["/clientes", "Clientes", Users, "customers"],
       ["/entregas", "Entregas", Bike, "orders.read"],
       ["/caixa", "Meu caixa", CircleDollarSign, "finance"],
-      ["/relatorios", "Resultados", BarChart3, "finance"],
+      ["/relatorios", "Relatórios", BarChart3, "finance"],
       ["/marketing", "Cupons e campanhas", Tag, "catalog"],
     ],
   },
   {
-    title: "DO SEU JEITO",
+    title: "CONFIGURAÇÕES",
     items: [
-      ["/configuracoes", "Ajustes da loja", Settings, "settings"],
+      ["/configuracoes", "Configurações da loja", Settings, "settings"],
       ["/equipe", "Minha equipe", Shield, "audit"],
     ],
   },
@@ -278,7 +278,7 @@ export default function DashboardShell({
             </div>
             <div className="top-actions">
               <StoreAvailability />
-              <ShareMenu compact />
+              {pathname !== "/painel" && <ShareMenu compact />}
               <button
                 className="icon-btn utility-button"
                 title="Alternar tema"

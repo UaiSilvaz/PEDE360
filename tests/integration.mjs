@@ -240,6 +240,7 @@ try {
     type: "DELIVERY",
     name: "Cliente teste",
     phone: "5511999888777",
+    cpf: "12345678909",
     street: "Rua A",
     cityId: "3500204",
     city: "Adolfo",
@@ -312,12 +313,17 @@ try {
     ordersA.data.length === 1 && ordersB.data.length === 0,
     "pedidos isolados por estabelecimento",
   );
+  check(
+    !Object.hasOwn(ordersA.data[0].customer, "cpf"),
+    "lista operacional não retorna CPF",
+  );
   const advance = await call("/api/orders", {
     method: "PATCH",
     cookie: ca,
     body: { id: order.data.id, status: "CONFIRMED" },
   });
   check(advance.status === 200, "status e timeline persistidos");
+  check(!Object.hasOwn(advance.data.customer, "cpf"), "alteração de status não retorna CPF");
   check(
     (
       await call("/api/orders", {
@@ -355,6 +361,17 @@ try {
     method: "POST",
     body: { slug: slugs[0], email: "k@example.test", password },
   });
+  const kitchenSummary = await call("/api/operations?kind=summary", { cookie: kitchen.cookie });
+  check(
+    kitchenSummary.status === 200 &&
+      !Object.hasOwn(kitchenSummary.data.orders[0], "total") &&
+      kitchenSummary.data.customers === null,
+    "cozinha pode ver a contagem e os valores consolidados ficam restritos",
+  );
+  check(
+    (await call("/api/operations?kind=report", { cookie: kitchen.cookie })).status === 403,
+    "relatórios exigem permissão financeira",
+  );
   check(
     (await call("/api/settings", { cookie: kitchen.cookie })).status === 403,
     "RBAC bloqueia configurações para cozinha",

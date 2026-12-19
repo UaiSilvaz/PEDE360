@@ -1,215 +1,134 @@
 "use client";
 import Link from "next/link";
 import {
-  ArrowUpRight,
   ArrowRight,
   BookOpen,
-  Check,
+  ClipboardList,
+  ExternalLink,
   MessageCircle,
   Plus,
-  Store,
-  Palette,
-  ClipboardList,
-  CheckCheck,
+  Settings,
 } from "lucide-react";
-import { useWorkspace } from "./workspace-context";
 import { can } from "@/lib/security/permissions";
-import { useResource, ResourceState } from "./shared/resource";
+import { useWorkspace } from "./workspace-context";
+import { useResource } from "./shared/resource";
 import ShareMenu from "./share-menu";
-import StoreAvailability from "./store-availability";
 import Metrics from "./metrics";
 import OrdersLive from "./orders-live";
+
 type Setup = {
   hasProducts: boolean;
-  productCount: number;
   hasPhone: boolean;
   hasIdentity: boolean;
-  isOpen: boolean;
 };
+
 function SetupGuide() {
-  const { user } = useWorkspace();
-  const r = useResource<Setup>("/api/setup", 15000);
-  if (!r.data) return <ResourceState {...r} retry={r.refresh} />;
-  const data = r.data;
-  const steps = [
+  const { data } = useResource<Setup>("/api/setup", 15000);
+  if (!data) return null;
+
+  const pending = [
+    { done: data.hasProducts, label: "Cadastrar produtos", href: "/cardapio" },
     {
-      title: "Monte seu cardápio",
-      text: data.hasProducts
-        ? data.productCount + " produtos disponíveis"
-        : "Adicione o que você vende, com foto e preço.",
-      href: "/cardapio",
-      Icon: BookOpen,
-      done: data.hasProducts,
-    },
-    {
-      title: "Dê a sua cara",
-      text: data.hasIdentity
-        ? "Sua marca já está no cardápio."
-        : "Escolha a logo e a capa da sua loja.",
-      href: "/configuracoes?section=aparencia",
-      Icon: Palette,
-      done: data.hasIdentity,
-    },
-    {
-      title: "Coloque seu WhatsApp",
-      text: data.hasPhone
-        ? "Número da loja cadastrado."
-        : "Receba o resumo dos pedidos nas conversas.",
-      href: "/configuracoes/integracoes/whatsapp",
-      Icon: MessageCircle,
       done: data.hasPhone,
+      label: "Informar o WhatsApp da loja",
+      href: "/configuracoes/integracoes/whatsapp",
     },
-  ];
-  const count = steps.filter((s) => s.done).length;
+    {
+      done: data.hasIdentity,
+      label: "Adicionar a logo da loja",
+      href: "/configuracoes?section=aparencia",
+    },
+  ].filter((step) => !step.done);
+  if (pending.length === 0) return null;
+
   return (
-    <section className="setup-section">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">DO SEU JEITO</span>
-          <h2>
-            {count === 3
-              ? "Sua loja está ganhando forma"
-              : "Poucos ajustes. Tudo pronto."}
-          </h2>
-          <p>
-            {count === 3
-              ? "Seus ajustes estão salvos. Abra a loja e compartilhe seu cardápio."
-              : "Prepare sua loja no seu ritmo. Você pode mudar tudo depois."}
-          </p>
-        </div>
-        <span className="setup-progress">
-          <span className="setup-progress-track">
-            <i style={{ width: (count / 3) * 100 + "%" }} />
-          </span>
-          {count} de 3 ajustes
-        </span>
-      </div>
-      <div className="setup-cards">
-        {steps.map((step, index) => (
-          <Link
-            href={step.href}
-            className={"setup-card " + (step.done ? "done" : "")}
-            key={step.title}
-          >
-            <span className="setup-step-number">
-              {step.done ? (
-                <Check size={14} />
-              ) : (
-                String(index + 1).padStart(2, "0")
-              )}
-            </span>
-            <span className="setup-card-icon">
-              <step.Icon size={23} />
-            </span>
-            <h3>{step.title}</h3>
-            <p>{step.text}</p>
-            <span className="setup-card-action">
-              {step.done ? "Revisar ajuste" : "Começar"}
-              <ArrowUpRight size={17} />
-            </span>
-          </Link>
+    <section className="panel compact home-setup" aria-labelledby="home-setup-title">
+      <h2 id="home-setup-title">Configurar minha loja</h2>
+      <ul>
+        {pending.map((step) => (
+          <li key={step.href}>
+            <Link href={step.href}>{step.label}</Link>
+          </li>
         ))}
-      </div>
-      {!user.merchant.isOpen && (
-        <div className="open-reminder">
-          <Store size={21} />
-          <p>
-            <b>Sua loja ainda está fechada.</b> Quando estiver pronto, abra para
-            liberar os pedidos dos clientes.
-          </p>
-          <StoreAvailability />
-        </div>
-      )}
+      </ul>
     </section>
   );
 }
+
 export default function HomeOverview() {
   const { user } = useWorkspace();
+  const canManage = can(user.role, "settings");
+  const menuUrl = "/loja/" + encodeURIComponent(user.merchant.slug);
+
   return (
-    <>
-      <section className="welcome-section">
-        <div>
-          <span className="eyebrow">
-            <span className="welcome-dot" />
-            BOM TER VOCÊ POR AQUI
-          </span>
-          <h1>
-            Seu negócio,
-            <br />
-            <em>mais leve.</em>
-          </h1>
-          <p>
-            Olá, {user.name.split(" ")[0]}. Seu cardápio, pedidos e conversas no
-            mesmo lugar.
-          </p>
-          <div className="inline-actions">
-            {can(user.role, "orders.write") && (
-              <Link className="primary-btn" href="/pdv">
-                <Plus size={18} />
-                Nova venda
-              </Link>
-            )}
-            <ShareMenu />
-          </div>
+    <div className="home-overview">
+      <header className="home-header">
+        <h1>Início</h1>
+        <div className="inline-actions">
+          {can(user.role, "orders.write") && (
+            <Link className="primary-btn" href="/pdv">
+              <Plus size={18} aria-hidden="true" />
+              Nova venda
+            </Link>
+          )}
+          <ShareMenu compact />
         </div>
-        <div className="welcome-note">
-          <span className="note-label">
-            <span className="bubble-icon">
-              <MessageCircle size={20} />
-            </span>
-            Deixa com o PEDE360
-          </span>
-          <div className="note-message">
-            <p>
-              {user.merchant.isOpen
-                ? "Sua loja está aberta. Vamos cuidar dos pedidos de hoje?"
-                : "Tudo começa com um bom cardápio. O resto, a gente organiza por aqui."}
-            </p>
-            <span>
-              <CheckCheck size={17} /> Um passo de cada vez
-            </span>
-          </div>
-          <div className="note-reply">
-            <Store size={16} />
-            {user.merchant.name}
-            <span className="note-reply-dot" />
-          </div>
-        </div>
-      </section>
-      {can(user.role, "settings") && <SetupGuide />}
-      <div className="section-heading today-heading">
-        <div>
-          <span className="eyebrow">ACOMPANHE DE PERTO</span>
-          <h2>Seu dia em números</h2>
-        </div>
-        {can(user.role, "finance") && (
-          <Link href="/relatorios" className="text-link">
-            Ver resultados
-            <ArrowUpRight size={16} />
-          </Link>
-        )}
-      </div>
-      <Metrics />
-      <section className="panel home-orders">
+      </header>
+      <section className="panel home-orders" aria-labelledby="home-orders-title">
         <div className="section-heading">
           <div className="section-title-icon">
             <span className="soft-icon">
-              <ClipboardList size={21} />
+              <ClipboardList size={21} aria-hidden="true" />
             </span>
-            <div>
-              <h2>Pedidos chegando</h2>
-              <p>
-                Abra um pedido para ver os detalhes e atualizar o andamento.
-              </p>
-            </div>
+            <h2 id="home-orders-title">Pedidos em andamento</h2>
           </div>
           <Link href="/pedidos" className="text-link">
-            Ver todos
-            <ArrowRight size={16} />
+            Ver todos os pedidos
+            <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </div>
-        <OrdersLive />
+        <OrdersLive overview />
       </section>
-    </>
+      <section className="home-shortcuts" aria-labelledby="home-shortcuts-title">
+        <h2 id="home-shortcuts-title">Minha loja</h2>
+        <div className="inline-actions">
+          {can(user.role, "catalog") && (
+            <Link className="outline-btn" href="/cardapio">
+              <BookOpen size={17} aria-hidden="true" />
+              Editar cardápio
+            </Link>
+          )}
+          <a className="outline-btn" href={menuUrl} target="_blank" rel="noreferrer">
+            <ExternalLink size={17} aria-hidden="true" />
+            Ver cardápio
+          </a>
+          {canManage && (
+            <>
+              <Link className="outline-btn" href="/configuracoes/integracoes/whatsapp">
+                <MessageCircle size={17} aria-hidden="true" />
+                Configurar WhatsApp
+              </Link>
+              <Link className="outline-btn" href="/configuracoes">
+                <Settings size={17} aria-hidden="true" />
+                Configurações da loja
+              </Link>
+            </>
+          )}
+        </div>
+      </section>
+      {canManage && <SetupGuide />}
+      <section aria-labelledby="home-metrics-title">
+        <div className="section-heading">
+          <h2 id="home-metrics-title">Resumo de hoje</h2>
+          {can(user.role, "finance") && (
+            <Link href="/relatorios" className="text-link">
+              Ver relatórios
+              <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+        <Metrics />
+      </section>
+    </div>
   );
 }

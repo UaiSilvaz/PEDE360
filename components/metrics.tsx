@@ -2,21 +2,24 @@
 import { useResource, ResourceState, useNow } from "./shared/resource";
 import { money } from "@/lib/client";
 import { StatCard } from "./ui";
+import { useWorkspace } from "./workspace-context";
+import { can } from "@/lib/security/permissions";
 import { typeLabels } from "@/lib/view-types";
 import { ClipboardList, Wallet, ReceiptText, Users } from "lucide-react";
 type Summary = {
-  customers: number;
+  customers: number | null;
   orders: {
-    total: string;
+    total?: string;
     status: string;
     type: string;
     createdAt: string;
-    items: { name: string; quantity: number; total: string }[];
+    items?: { name: string; quantity: number; total: string }[];
   }[];
 };
 export default function Metrics({ report = false }: { report?: boolean }) {
   const now = useNow();
-  const r = useResource<Summary>("/api/operations?kind=summary", 10000);
+  const { user } = useWorkspace();
+  const r = useResource<Summary>("/api/operations?kind=" + (report ? "report" : "summary"), 10000);
   if (!r.data) return <ResourceState {...r} retry={r.refresh} />;
   const today = new Date(now).toLocaleDateString("en-CA", {
     timeZone: "America/Sao_Paulo",
@@ -28,10 +31,10 @@ export default function Metrics({ report = false }: { report?: boolean }) {
           timeZone: "America/Sao_Paulo",
         }) === today,
   );
-  const total = orders.reduce((s, o) => s + Number(o.total), 0);
+  const total = orders.reduce((s, o) => s + Number(o.total ?? 0), 0);
   const ranking: Record<string, { quantity: number; total: number }> = {};
   orders.forEach((o) =>
-    o.items.forEach((i) => {
+    o.items?.forEach((i) => {
       const item = ranking[i.name] || { quantity: 0, total: 0 };
       item.quantity += i.quantity;
       item.total += Number(i.total);
@@ -46,22 +49,28 @@ export default function Metrics({ report = false }: { report?: boolean }) {
           icon={<ClipboardList size={20} />}
           value={String(orders.length)}
         />
-        <StatCard
-          label="Valor dos pedidos"
-          icon={<Wallet size={20} />}
-          value={money(total)}
-          detail="Exclui cancelados; não representa recebimento"
-        />
-        <StatCard
-          label="Média por pedido"
-          icon={<ReceiptText size={20} />}
-          value={money(orders.length ? total / orders.length : 0)}
-        />
-        <StatCard
-          label="Clientes cadastrados"
-          icon={<Users size={20} />}
-          value={String(r.data.customers)}
-        />
+        {can(user.role, "finance") && (
+          <>
+            <StatCard
+              label="Valor dos pedidos"
+              icon={<Wallet size={20} />}
+              value={money(total)}
+              detail="Exclui pedidos cancelados"
+            />
+            <StatCard
+              label="Média por pedido"
+              icon={<ReceiptText size={20} />}
+              value={money(orders.length ? total / orders.length : 0)}
+            />
+          </>
+        )}
+        {r.data.customers !== null && (
+          <StatCard
+            label="Clientes cadastrados"
+            icon={<Users size={20} />}
+            value={String(r.data.customers)}
+          />
+        )}
       </div>
       {report && (
         <div className="reports-grid">

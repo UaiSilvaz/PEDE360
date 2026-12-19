@@ -9,7 +9,8 @@ import { api, money } from "@/lib/client";
 import { orderSchema, type OrderInput } from "@/lib/schemas/order";
 import type { Store, CatalogProduct } from "@/lib/view-types";
 import Modal from "./shared/modal";
-import { menuStyle } from "@/lib/menu-appearance";
+import { normalizePhone } from "@/lib/phone";
+import { menuStyle, resolveAppearance } from "@/lib/menu-appearance";
 import DeliveryAddressFields from "./delivery-address-fields";
 import { normalizePlace } from "@/lib/geography/text";
 type CartItem = {
@@ -153,6 +154,7 @@ function Checkout({
   const {
     register,
     handleSubmit,
+    trigger,
     control,
     setValue,
     formState: { errors },
@@ -262,8 +264,15 @@ function Checkout({
   return (
     <form
       className="stack"
-      onSubmit={(e) => {
+      noValidate={step === 1}
+      onSubmit={async (e) => {
         e.preventDefault();
+        if (
+          step === 1 &&
+          !(await trigger(["name", "phone", "cpf"], { shouldFocus: true }))
+        ) {
+          return;
+        }
         if (step === 3) void quote();
         else if (step === 4) void confirmOrder();
         else setStep(step + 1);
@@ -281,23 +290,44 @@ function Checkout({
       <div className="form-grid" hidden={step !== 1}>
         <label>
           Nome
-          <input required {...register("name")} />
+          <input
+            required
+            autoComplete="name"
+            aria-label="Nome"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "checkout-name-error" : undefined}
+            {...register("name")}
+          />
+          {errors.name && <span id="checkout-name-error" className="field-error" role="alert">{errors.name.message}</span>}
         </label>
         <label>
           Telefone / WhatsApp
           <input
             required
             type="tel"
-            placeholder="5517999999999"
-            {...register("phone")}
+            autoComplete="tel"
+            placeholder="(17) 99999-9999"
+            aria-label="Telefone / WhatsApp"
+            aria-invalid={!!errors.phone}
+            aria-describedby={errors.phone ? "checkout-phone-error" : undefined}
+            {...register("phone", { setValueAs: normalizePhone })}
           />
+          {errors.phone && <span id="checkout-phone-error" className="field-error" role="alert">{errors.phone.message}</span>}
         </label>
         <label>
           CPF (opcional)
-          <input inputMode="numeric" maxLength={11} {...register("cpf")} />
+          <input
+            inputMode="numeric"
+            maxLength={14}
+            aria-label="CPF (opcional)"
+            aria-invalid={!!errors.cpf}
+            aria-describedby={errors.cpf ? "checkout-cpf-error" : undefined}
+            {...register("cpf", { setValueAs: (value: string) => value.replace(/\D/g, "") })}
+          />
+          {errors.cpf && <span id="checkout-cpf-error" className="field-error" role="alert">{errors.cpf.message}</span>}
         </label>
         <label className="span-2 check-label">
-          <input type="checkbox" {...register("whatsappConsent")} /> Aceito
+          <input type="checkbox" {...register("whatsappConsent")} /> Quero
           receber atualizações deste pedido pelo WhatsApp.
         </label>
       </div>
@@ -461,7 +491,7 @@ function Checkout({
           </div>
         </div>
       )}
-      {Object.keys(errors).length > 0 && (
+      {step !== 1 && Object.keys(errors).length > 0 && (
         <p className="field-error" role="alert">
           {Object.values(errors)
             .map((e) => e?.message)
@@ -517,6 +547,7 @@ export default function Storefront({
   const [selected, setSelected] = useState<CatalogProduct>();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  const menuAppearance = resolveAppearance(store.appearance, store.primaryColor);
   const list = store.products.filter(
     (p) =>
       (!category || p.categoryId === category) &&
@@ -555,9 +586,8 @@ export default function Storefront({
   return (
     <div
       className={admin ? "pos-store" : "storefront custom-menu"}
-      style={
-        admin ? undefined : menuStyle(store.appearance, store.primaryColor)
-      }
+      data-menu-layout={admin ? undefined : menuAppearance.layout}
+      style={admin ? undefined : menuStyle(menuAppearance)}
     >
       {!admin && (
         <>
@@ -673,7 +703,7 @@ export default function Storefront({
           <h2>
             {category
               ? store.categories.find((c) => c.id === category)?.name
-              : "Feito para você"}
+              : "Produtos"}
           </h2>
           <div className="store-product-list">
             {list.map((p) => (
@@ -705,8 +735,9 @@ export default function Storefront({
                   ) : (
                     <span className="image-placeholder">M</span>
                   )}
-                  <i>
-                    <Plus size={17} />
+                  <i className="product-add-label">
+                    <Plus size={13} aria-hidden="true" />
+                    <span>Adicionar</span>
                   </i>
                 </button>
               </article>

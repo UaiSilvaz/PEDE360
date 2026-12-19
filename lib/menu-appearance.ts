@@ -4,6 +4,7 @@ const hex = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Use uma cor no formato #RRGGBB.");
 export const menuAppearanceSchema = z.object({
+  layout: z.enum(["list", "photos"]).default("list"),
   backgroundColor: hex.default("#f5f9f6"),
   surfaceColor: hex.default("#ffffff"),
   textColor: hex.default("#192e20"),
@@ -47,6 +48,17 @@ export function contrastRatio(first: string, second: string) {
     b = luminance(second);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+function mixColor(first: string, firstWeight: number, second: string) {
+  const channels = [1, 3, 5].map((index) => {
+    const start = parseInt(first.slice(index, index + 2), 16);
+    const end = parseInt(second.slice(index, index + 2), 16);
+    return Math.round(start * firstWeight + end * (1 - firstWeight))
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return "#" + channels.join("");
+}
+
 export function menuStyle(
   value: unknown,
   primaryColor?: string,
@@ -57,16 +69,18 @@ export function menuStyle(
     rounded: '"Trebuchet MS", sans-serif',
     classic: 'Georgia, "Times New Roman", serif',
   };
+  const muted = mixColor(a.textColor, 0.72, a.surfaceColor);
   return {
     "--bg": a.backgroundColor,
     "--panel": a.surfaceColor,
     "--text": a.textColor,
-    "--muted": `color-mix(in srgb, ${a.textColor} 72%, ${a.surfaceColor})`,
-    "--border": `color-mix(in srgb, ${a.textColor} 14%, ${a.surfaceColor})`,
+    "--muted": contrastRatio(muted, a.surfaceColor) >= 4.5 ? muted : a.textColor,
+    "--border": mixColor(a.textColor, 0.14, a.surfaceColor),
     "--green": a.buttonColor,
     "--green-dark": a.buttonColor,
-    "--green-soft": `color-mix(in srgb, ${a.buttonColor} 12%, ${a.surfaceColor})`,
+    "--green-soft": mixColor(a.buttonColor, 0.12, a.surfaceColor),
     "--menu-cover": a.coverColor,
+    "--menu-cover-shade": mixColor(a.coverColor, 0.65, "#000000"),
     "--menu-font": fonts[a.fontFamily],
     "--menu-size": `${a.fontSize}px`,
     "--menu-title-weight": a.boldTitles ? 750 : 500,
