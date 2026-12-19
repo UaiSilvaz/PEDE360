@@ -300,6 +300,7 @@ try {
     ...updated.data,
     deliveryMinimum: Number(updated.data.deliveryMinimum),
     pickupMinimum: Number(updated.data.pickupMinimum),
+    hours: updated.data.hours ?? undefined,
     appearance: { ...updated.data.appearance, receipt: { trackingEnabled: true } },
   };
   if (settings.orderTrackingAvailable) {
