@@ -79,6 +79,8 @@ jobs:
           fi
           if [ "$PEDE360_BROWSER_CHANNEL" = chrome ]; then
             node tests/integration.mjs
+            node --conditions=react-server --import tsx tests/auto-reply.integration.ts
+            node --conditions=react-server --import tsx tests/merchant-webhook.integration.ts
           fi
           node tests/browser.mjs
       - name: Show application log on failure
