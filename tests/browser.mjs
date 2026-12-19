@@ -286,7 +286,7 @@ try {
   await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
   await page.getByRole("link", { name: "Início", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Seu negócio, mais leve." })
+    .getByRole("heading", { name: "Início", exact: true })
     .waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Alternar tema" }).click();

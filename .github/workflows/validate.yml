@@ -1,0 +1,89 @@
+name: Validate PEDE360
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pede360-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run typecheck
+      - run: npm test
+
+  browser:
+    name: Checkout and panel (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: pede360_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d pede360_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://postgres:local-ci-only@127.0.0.1:5432/pede360_test
+      APP_URL: http://localhost:3000
+      PEDE360_BROWSER_CHANNEL: ${{ matrix.browser }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run db:migrate
+      - run: npx playwright install --with-deps "$PEDE360_BROWSER_CHANNEL"
+      - name: Run end-to-end tests
+        run: |
+          npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/pede360-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          if ! curl --silent --fail --retry 30 --retry-connrefused --retry-delay 2 --retry-max-time 100 --max-time 15 "$APP_URL/api/health"; then
+            cat "$RUNNER_TEMP/pede360-server.log"
+            exit 1
+          fi
+          if [ "$PEDE360_BROWSER_CHANNEL" = chrome ]; then
+            node tests/integration.mjs
+          fi
+          node tests/browser.mjs
+      - name: Show application log on failure
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/pede360-server.log" ]; then
+            tail -n 100 "$RUNNER_TEMP/pede360-server.log"
+          fi
