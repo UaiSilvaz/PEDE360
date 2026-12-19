@@ -90,9 +90,9 @@ try {
       .getAttribute("href"),
     "https://wa.me/5511999999999",
   );
-  assert.equal(
-    await page.locator(".advanced-settings").getAttribute("open"),
-    null,
+  assert(
+    await page.locator(".advanced-settings").evaluate((details) => details.open),
+    "a conexão oficial fica visível enquanto a loja estiver desconectada",
   );
   await page.screenshot({
     path: ".local/screenshots/whatsapp-desktop.png",
