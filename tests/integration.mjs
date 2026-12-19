@@ -298,6 +298,8 @@ try {
   check(order.data.trackingUrl === null, "rastreamento começa desativado");
   const trackingSettings = {
     ...updated.data,
+    deliveryMinimum: Number(updated.data.deliveryMinimum),
+    pickupMinimum: Number(updated.data.pickupMinimum),
     appearance: { ...updated.data.appearance, receipt: { trackingEnabled: true } },
   };
   if (settings.orderTrackingAvailable) {
@@ -306,7 +308,10 @@ try {
       cookie: ca,
       body: trackingSettings,
     });
-    check(enabled.status === 200, "lojista ativa o rastreamento no cardápio");
+    check(
+      enabled.status === 200,
+      "lojista ativa o rastreamento no cardápio" + (enabled.error ? " · " + enabled.error.message : ""),
+    );
   }
   const repeat = await call("/api/store/" + slugs[0] + "/orders", {
     method: "POST",
