@@ -55,6 +55,19 @@ export type Store = {
   products: CatalogProduct[];
   deliveryZones: { id: string; name: string; fee: string }[];
 };
+export type OrderReceipt = {
+  code: number;
+  total: number | string;
+  whatsappUrl?: string | null;
+  trackingUrl?: string | null;
+};
+export type PublicOrderTracking = {
+  code: number;
+  status: string;
+  type: string;
+  store: { name: string; slug: string };
+  events: { status: string; createdAt: string }[];
+};
 export type OrderView = {
   courier?: { id: string; name: string } | null;
   id: string;

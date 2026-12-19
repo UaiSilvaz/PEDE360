@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,10 +7,12 @@ import { toast } from "sonner";
 import { Search, ShoppingBag, Plus, Minus } from "lucide-react";
 import { api, money } from "@/lib/client";
 import { orderSchema, type OrderInput } from "@/lib/schemas/order";
-import type { Store, CatalogProduct } from "@/lib/view-types";
+import type { Store, CatalogProduct, OrderReceipt } from "@/lib/view-types";
 import Modal from "./shared/modal";
 import { normalizePhone } from "@/lib/phone";
-import { menuStyle, resolveAppearance } from "@/lib/menu-appearance";
+import { menuStyle, resolveAppearance, resolveOrderReceipt } from "@/lib/menu-appearance";
+import { prepareConfirmationSound } from "@/lib/confirmation-sound";
+import OrderConfirmation from "./order-confirmation";
 import DeliveryAddressFields from "./delivery-address-fields";
 import { normalizePlace } from "@/lib/geography/text";
 type CartItem = {
@@ -134,21 +136,19 @@ function Checkout({
   store,
   admin,
   conversationId,
-  onDone,
+  onConfirmed,
+  onSubmittingChange,
 }: {
   items: CartItem[];
   store: Store;
   admin: boolean;
   conversationId?: string;
-  onDone: () => void;
+  onConfirmed: (receipt: OrderReceipt) => void;
+  onSubmittingChange: (submitting: boolean) => void;
 }) {
   const [step, setStep] = useState(1);
   const [review, setReview] = useState<{ input: OrderInput; quote: Quote }>();
-  const [result, setResult] = useState<{
-    code: number;
-    total: number;
-    whatsappUrl?: string;
-  }>();
+  const confirming = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const {
@@ -221,46 +221,30 @@ function Checkout({
     }
   });
   async function confirmOrder() {
-    if (!review || busy) return;
+    if (!review || busy || confirming.current) return;
+    confirming.current = true;
     setBusy(true);
+    setError("");
+    onSubmittingChange(true);
+    const completeSound = prepareConfirmationSound(
+      !admin && resolveOrderReceipt(store.appearance).soundEnabled,
+    );
     try {
-      const receipt = await api<{
-        code: number;
-        total: number;
-        whatsappUrl?: string;
-      }>(endpoint, { method: "POST", body: JSON.stringify(review.input) });
-      setResult(receipt);
-      toast.success("Pedido #" + receipt.code + " recebido.");
+      const receipt = await api<OrderReceipt>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(review.input),
+      });
+      onConfirmed(receipt);
+      void completeSound?.(true);
     } catch (e) {
+      void completeSound?.(false);
       setError((e as Error).message);
     } finally {
+      confirming.current = false;
+      onSubmittingChange(false);
       setBusy(false);
     }
   }
-  if (result)
-    return (
-      <div className="empty-state">
-        <span className="badge badge-green">Pedido recebido</span>
-        <h2>Pedido #{result.code}</h2>
-        <p>Total confirmado: {money(result.total)}</p>
-        <p>
-          O pagamento será combinado com o estabelecimento pela forma escolhida.
-        </p>
-        {result.whatsappUrl && (
-          <a
-            className="primary-btn"
-            href={result.whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Enviar pedido pelo WhatsApp
-          </a>
-        )}
-        <button className="outline-btn" onClick={onDone}>
-          Concluir
-        </button>
-      </div>
-    );
   return (
     <form
       className="stack"
@@ -547,6 +531,8 @@ export default function Storefront({
   const [selected, setSelected] = useState<CatalogProduct>();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState<OrderReceipt>();
   const menuAppearance = resolveAppearance(store.appearance, store.primaryColor);
   const list = store.products.filter(
     (p) =>
@@ -774,6 +760,7 @@ export default function Storefront({
       {cartOpen && (
         <Modal
           title={checkout ? "Finalizar pedido" : "Seu carrinho"}
+          dismissible={!checkoutSubmitting}
           onClose={() => {
             setCartOpen(false);
             setCheckout(false);
@@ -785,11 +772,13 @@ export default function Storefront({
               admin={admin}
               conversationId={conversationId}
               items={cart}
-              onDone={() => {
+              onConfirmed={(order) => {
                 setCart([]);
                 setCartOpen(false);
                 setCheckout(false);
+                setReceipt(order);
               }}
+              onSubmittingChange={setCheckoutSubmitting}
             />
           ) : (
             <div className="stack">
@@ -839,6 +828,14 @@ export default function Storefront({
             </div>
           )}
         </Modal>
+      )}
+      {receipt && (
+        <OrderConfirmation
+          receipt={receipt}
+          appearance={resolveOrderReceipt(store.appearance)}
+          shopName={store.name}
+          onClose={() => setReceipt(undefined)}
+        />
       )}
     </div>
   );

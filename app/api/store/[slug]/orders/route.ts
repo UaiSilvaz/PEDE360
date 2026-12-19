@@ -6,6 +6,8 @@ import { createOrder } from "@/lib/services/orders";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { orderMessage, whatsappLink } from "@/lib/whatsapp/link";
 import { processNotifications } from "@/lib/whatsapp/notifications";
+import { resolveOrderReceipt } from "@/lib/menu-appearance";
+import { createOrderTrackingUrl } from "@/lib/security/order-tracking";
 export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> },
@@ -26,6 +28,9 @@ export async function POST(
         id: result.id,
         code: result.code,
         total: result.total,
+        trackingUrl: resolveOrderReceipt(merchant.appearance).trackingEnabled
+          ? createOrderTrackingUrl(result.id, result.createdAt)
+          : null,
         whatsappUrl: merchant.phone
           ? whatsappLink(merchant.phone, orderMessage(result))
           : null,

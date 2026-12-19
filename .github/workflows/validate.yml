@@ -70,6 +70,7 @@ jobs:
       - run: npx playwright install --with-deps "$PEDE360_BROWSER_CHANNEL"
       - name: Run end-to-end tests
         run: |
+          export ORDER_TRACKING_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("base64")')"
           npm run dev -- --hostname 127.0.0.1 > "$RUNNER_TEMP/pede360-server.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT

@@ -133,7 +133,7 @@ export default function MenuAppearanceEditor({
         <button
           type="button"
           className="outline-btn"
-          onClick={() => onChange({ ...defaultAppearance })}
+          onClick={() => onChange({ ...defaultAppearance, receipt: value.receipt })}
         >
           <RotateCcw size={15} /> Restaurar padrão
         </button>

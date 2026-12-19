@@ -113,6 +113,17 @@ try {
     path: ".local/screenshots/settings-desktop.png",
     fullPage: true,
   });
+  await page.goto(base + "/configuracoes?section=confirmacao");
+  const trackingToggle = page.getByLabel("Permitir que o cliente acompanhe o pedido");
+  assert(!(await trackingToggle.isChecked()), "rastreamento deve começar desativado");
+  assert(await page.getByLabel("Mostrar confirmação em tela cheia").isChecked());
+  assert(await page.getByLabel("Tocar som quando o pedido for recebido").isChecked());
+  await trackingToggle.check();
+  await page.getByLabel("Fundo da confirmação").fill("#fff8ec");
+  await page.getByLabel("Cor do símbolo e do botão").fill("#005ca0");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await page.getByText("Configurações salvas.", { exact: true }).waitFor();
+
   await page.goto(base + "/cardapio");
   await page
     .getByRole("button", { name: "Nova categoria", exact: true })
@@ -145,6 +156,14 @@ try {
     isMobile: true,
   });
   const shop = await publicContext.newPage();
+  await shop.addInitScript(() => {
+    if (!window.AudioContext) return;
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      document.documentElement.dataset.confirmationTone = "played";
+      return create.call(this);
+    };
+  });
   shop.on("pageerror", (e) => errors.push(e.message));
   await shop.goto(base + "/loja/" + slug);
   for (const width of [320, 360, 390, 430]) {
@@ -207,7 +226,24 @@ try {
   await shop
     .getByRole("button", { name: "Confirmar pedido", exact: true })
     .click();
-  await shop.getByText("Pedido recebido", { exact: true }).waitFor();
+  const receipt = shop.getByRole("dialog", { name: "Pedido recebido" });
+  await receipt.waitFor();
+  await shop.waitForFunction(() => document.documentElement.dataset.confirmationTone === "played");
+  assert(await receipt.evaluate((dialog) => dialog.classList.contains("receipt-fullscreen")));
+  assert.equal(await receipt.evaluate((dialog) => getComputedStyle(dialog).backgroundColor), "rgb(255, 248, 236)");
+  const trackingHref = await receipt.getByRole("link", { name: "Acompanhar pedido" }).getAttribute("href");
+  assert(trackingHref?.startsWith("/acompanhar/"));
+  const tracking = await publicContext.newPage();
+  tracking.on("pageerror", (e) => errors.push(e.message));
+  await tracking.goto(base + trackingHref);
+  await tracking.getByRole("status").filter({ hasText: "Recebido pela loja" }).waitFor();
+  assert.equal(await tracking.getByText("Cliente mobile", { exact: true }).count(), 0);
+  for (const width of [320, 360, 390, 430]) {
+    await tracking.setViewportSize({ width, height: 844 });
+    assert(await tracking.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ), `rastreamento tem rolagem horizontal em ${width}px`);
+  }
   assert(
     await shop
       .getByRole("link", { name: "Enviar pedido pelo WhatsApp" })
@@ -221,6 +257,7 @@ try {
     .getByText("Confirmado", { exact: true })
     .first()
     .waitFor();
+  await tracking.getByRole("status").filter({ hasText: "Confirmado" }).waitFor({ timeout: 25000 });
   await page.screenshot({
     path: ".local/screenshots/order-desktop.png",
     fullPage: true,
@@ -245,7 +282,10 @@ try {
       () => !document.querySelector(".skeleton-stack"),
     );
   }
-  await shop.getByRole("button", { name: "Concluir", exact: true }).click();
+  await receipt.getByRole("button", { name: "Voltar ao cardápio", exact: true }).click();
+  await receipt.waitFor({ state: "hidden" });
+  assert.equal(await shop.getByRole("button", { name: /Ver pedido/ }).count(), 0);
+  await tracking.close();
   await shop.screenshot({
     path: ".local/screenshots/store-mobile.png",
     fullPage: true,

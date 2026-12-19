@@ -10,6 +10,8 @@ import { after } from "next/server";
 import { deliveryRegion } from "@/lib/geography/catalog";
 import { prepareDirectory } from "@/lib/geography/directory";
 import { ApiError } from "@/lib/api";
+import { resolveOrderReceipt } from "@/lib/menu-appearance";
+import { orderTrackingAvailable } from "@/lib/security/order-tracking";
 export const maxDuration = 300;
 export const PATCH = endpoint(async (request) => {
   const user = await authorize(request, "settings");
@@ -41,11 +43,21 @@ export const PATCH = endpoint(async (request) => {
 });
 export const GET = endpoint(async (request) => {
   const user = await authorize(request, "settings");
-  return ok(user.merchant);
+  return ok({ ...user.merchant, orderTrackingAvailable: orderTrackingAvailable() });
 });
 export const PUT = endpoint(async (request) => {
   const user = await authorize(request, "settings");
   const input = merchantSchema.parse(await json(request));
+  if (
+    input.appearance?.receipt?.trackingEnabled &&
+    !resolveOrderReceipt(user.merchant.appearance).trackingEnabled &&
+    !orderTrackingAvailable()
+  )
+    throw new ApiError(
+      400,
+      "ORDER_TRACKING_CONFIG",
+      "O rastreamento precisa ser configurado no servidor antes de ser ativado.",
+    );
   let region = {};
   if (input.deliveryState || input.deliveryCityId) {
     try {
@@ -68,7 +80,16 @@ export const PUT = endpoint(async (request) => {
   const result = await db.$transaction(async (tx) => {
     const item = await tx.merchant.update({
       where: { id: user.merchantId },
-      data: { ...input, ...region },
+      data: {
+        ...input,
+        ...region,
+        appearance: input.appearance
+          ? {
+              ...input.appearance,
+              receipt: input.appearance.receipt ?? resolveOrderReceipt(user.merchant.appearance),
+            }
+          : undefined,
+      },
     });
     await audit(tx, user.merchantId, user.id, "Merchant", item.id, "UPDATED");
     return item;

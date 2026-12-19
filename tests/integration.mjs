@@ -38,6 +38,7 @@ async function call(
     data: result.data,
     error: result.error,
     cookie: response.headers.get("set-cookie")?.split(";")[0],
+    cacheControl: response.headers.get("cache-control"),
   };
 }
 let passed = 0;
@@ -294,11 +295,45 @@ try {
     order.status === 200 && Number(order.data.total) === 51,
     "checkout cria pedido real",
   );
+  check(order.data.trackingUrl === null, "rastreamento começa desativado");
+  const trackingSettings = {
+    ...updated.data,
+    appearance: { ...updated.data.appearance, receipt: { trackingEnabled: true } },
+  };
+  if (settings.orderTrackingAvailable) {
+    const enabled = await call("/api/settings", {
+      method: "PUT",
+      cookie: ca,
+      body: trackingSettings,
+    });
+    check(enabled.status === 200, "lojista ativa o rastreamento no cardápio");
+  }
   const repeat = await call("/api/store/" + slugs[0] + "/orders", {
     method: "POST",
     body: orderInput,
   });
   check(repeat.data.id === order.data.id, "retry não duplica pedido");
+  const trackingApi = repeat.data.trackingUrl ? "/api" + repeat.data.trackingUrl : null;
+  if (settings.orderTrackingAvailable) {
+    check(trackingApi?.startsWith("/api/acompanhar/"), "confirmação inclui link válido da loja");
+    const tracking = await call(trackingApi);
+    check(
+      tracking.status === 200 &&
+        tracking.data.code === order.data.code &&
+        tracking.data.status === "RECEIVED" &&
+        tracking.data.store.slug === slugs[0],
+      "cliente acompanha o andamento do pedido sem entrar no painel",
+    );
+    check(
+      Object.keys(tracking.data).sort().join(",") === "code,events,status,store,type" &&
+        tracking.cacheControl === "private, no-store",
+      "rastreamento limita os dados públicos e proíbe cache",
+    );
+    check(
+      (await call("/api/acompanhar/link-invalido")).status === 404,
+      "link inválido não mostra dados de pedidos",
+    );
+  }
   const changed = await call("/api/store/" + slugs[0] + "/orders", {
     method: "POST",
     body: { ...orderInput, name: "Outro" },
@@ -323,6 +358,24 @@ try {
     body: { id: order.data.id, status: "CONFIRMED" },
   });
   check(advance.status === 200, "status e timeline persistidos");
+  if (trackingApi) {
+    check(
+      (await call(trackingApi)).data?.status === "CONFIRMED",
+      "rastreamento reflete o novo status do painel",
+    );
+    const disabled = await call("/api/settings", {
+      method: "PUT",
+      cookie: ca,
+      body: {
+        ...trackingSettings,
+        appearance: { ...trackingSettings.appearance, receipt: { trackingEnabled: false } },
+      },
+    });
+    check(
+      disabled.status === 200 && (await call(trackingApi)).status === 404,
+      "desativar o rastreamento bloqueia o link anterior",
+    );
+  }
   check(!Object.hasOwn(advance.data.customer, "cpf"), "alteração de status não retorna CPF");
   check(
     (
