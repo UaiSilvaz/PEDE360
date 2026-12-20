@@ -23,7 +23,7 @@ export default function MenuPreview({ value, info, mode, onMode }: {
   mode: PreviewMode;
   onMode: (mode: PreviewMode) => void;
 }) {
-  const { data } = useResource<Store>("/api/store/" + encodeURIComponent(info.slug));
+  const { data, error, refresh } = useResource<Store>("/api/store/" + encodeURIComponent(info.slug));
   const [desktop, setDesktop] = useState(false);
   const [zoom, setZoom] = useState("fit");
   const board = useRef<HTMLDivElement>(null);
@@ -74,7 +74,7 @@ export default function MenuPreview({ value, info, mode, onMode }: {
                   products: data.products.length ? data.products : [product] }} />
               </div>
             </div>}
-            {!data && <p>Carregando prévia…</p>}
+            {!data && (error ? <button type="button" onClick={() => void refresh()}>Recarregar prévia</button> : <p>Carregando prévia…</p>)}
             {mode !== "Cardápio" && (
               <div className="custom-menu studio-dialog">
                 <div className={mode === "Produto" ? "modal product-window" : "modal"}>

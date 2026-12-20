@@ -101,7 +101,7 @@ export default function MenuDetailControls({
       <legend>Fundo e capa</legend>
       {images}
       <ImageUpload label="Fundo do cardápio" folder="covers" aspectRatio="16 / 9"
-        value={value.backgroundAsset ?? { imageUrl: backgroundUrl ?? null, imageKey: null }}
+        value={value.backgroundAsset === undefined ? { imageUrl: backgroundUrl ?? null, imageKey: null } : value.backgroundAsset ?? undefined}
         onChange={onBackgroundChange} onBusyChange={onBusyChange} />
       <ImageUpload label="Ícone da empresa" folder="logos"
         value={value.iconAsset ?? undefined} onChange={onIconChange} onBusyChange={onBusyChange} />

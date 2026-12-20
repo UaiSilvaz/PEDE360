@@ -4,7 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Search, ShoppingBag, Plus, Minus } from "lucide-react";
+import { Search, ShoppingBag, Plus, Minus, House, LayoutGrid } from "lucide-react";
 import { api, money } from "@/lib/client";
 import { orderSchema, type OrderInput } from "@/lib/schemas/order";
 import type { Store, CatalogProduct, OrderReceipt } from "@/lib/view-types";
@@ -552,6 +552,7 @@ export default function Storefront({
   const dock = !admin && menuAppearance.cartPlacement === "dock" && menuAppearance.dockShortcuts.length > 0;
   const searchInput = useRef<HTMLInputElement>(null);
   const filters = useRef<HTMLDivElement>(null);
+  const iceCream = !admin && menuAppearance.segment === "ice-cream";
   const list = store.products.filter(
     (p) =>
       (!category || p.categoryId === category) &&
@@ -592,6 +593,7 @@ export default function Storefront({
       className={admin ? "pos-store" : preview ? "storefront custom-menu studio-menu menu-preview" : "storefront custom-menu"}
       {...(!admin && menuAttributes(menuAppearance))}
       data-placement={admin ? undefined : menuAppearance.cartPlacement}
+      data-segment={admin ? undefined : menuAppearance.segment}
       style={admin ? undefined : menuStyle(menuAppearance)}
     >
       {!admin && (
@@ -601,9 +603,7 @@ export default function Storefront({
             {store.coverUrl && (
               <img src={store.coverUrl} alt={"Capa de " + store.name} />
             )}
-            <span className="store-cover-label">
-              PEDE360 · PEÇA DO SEU JEITO
-            </span>
+            {!store.coverUrl && <span className="store-cover-label">PEDE360</span>}
           </div>
           <section className="store-profile">
             <div className="store-logo">
@@ -646,7 +646,7 @@ export default function Storefront({
         <input
           ref={searchInput}
           aria-label="Buscar no cardápio"
-          placeholder="Encontre seu próximo favorito"
+          placeholder={iceCream ? "Buscar sabores, açaí ou sobremesas" : "Encontre seu próximo favorito"}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -675,7 +675,7 @@ export default function Storefront({
       <main className="store-products" data-featured={admin ? "top" : menuAppearance.featuredPosition}>
         {(admin || menuAppearance.showFeatured) && !category && !query && store.products.some((p) => p.featured) && (
           <section className="menu-featured">
-            <h2>Escolhas da casa</h2>
+            <h2>{iceCream ? "Sabores em destaque" : "Escolhas da casa"}</h2>
             <div className="featured-scroll">
               {store.products
                 .filter((p) => p.featured)
@@ -777,6 +777,7 @@ export default function Storefront({
                 else filters.current?.querySelector("button")?.focus({ preventScroll: true });
               }
             }}>
+              {key === "home" ? <House size={18} /> : key === "search" ? <Search size={18} /> : <LayoutGrid size={18} />}
               {{ home: "Início", categories: "Categorias", search: "Buscar" }[key]}
             </button>
           ))}

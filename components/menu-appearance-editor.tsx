@@ -200,6 +200,7 @@ export default function MenuAppearanceEditor(props: Props) {
                     const active = (value.segment ?? "general") === model.id;
                     const Icon = model.icon;
                     return <button key={model.id} type="button" className="studio-model"
+                      style={active ? { borderColor: value.buttonColor, backgroundColor: value.buttonColor + "10" } : undefined}
                       aria-pressed={active} onClick={() => apply(model)}>
                       <Icon size={20} />
                       <span><strong>{model.name}</strong><small>{model.description}</small></span>
@@ -222,7 +223,12 @@ export default function MenuAppearanceEditor(props: Props) {
                   type="button"
                   key={preset.name}
                   aria-label={`Aplicar tema ${preset.name}`}
-                  onClick={() => onChange({ ...value, ...preset.colors, priceColor: undefined, mutedTextColor: undefined, borderColor: undefined })}
+                  onClick={() => onChange({
+                    ...value, ...preset.colors,
+                    ...(preset.name === "Letra grande" ? preset.style : {}),
+                    priceColor: preset.colors.textColor, mutedTextColor: preset.colors.textColor,
+                    borderColor: preset.colors.buttonColor,
+                  })}
                 >
                   <span className="preset-swatches" aria-hidden="true">
                     {[

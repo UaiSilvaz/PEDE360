@@ -99,6 +99,8 @@ export function resolveAppearance(
   if (!source.layout && source.productLayout)
     source.layout = source.productLayout === "grid" ? "photos" : source.productLayout;
   if (!source.buttonColor && primaryColor) source.buttonColor = primaryColor;
+  const parsed = menuAppearanceSchema.safeParse(source);
+  if (parsed.success) return parsed.data;
   const valid = Object.fromEntries(
     Object.entries(menuAppearanceSchema.shape).filter(([key, schema]) =>
       key in source && schema.safeParse(source[key]).success,
@@ -162,8 +164,8 @@ export function menuStyle(
 ): CSSProperties {
   const a = resolveAppearance(value, primaryColor);
   const fonts = {
-    modern: 'Inter, "Segoe UI", sans-serif',
-    rounded: '"Trebuchet MS", sans-serif',
+    modern: 'var(--font-manrope, "Segoe UI"), sans-serif',
+    rounded: 'var(--font-nunito, "Trebuchet MS"), sans-serif',
     classic: 'Georgia, "Times New Roman", serif',
   };
   const panel = a.productWindow;
@@ -171,8 +173,8 @@ export function menuStyle(
     color + Math.round(255 * percent / 100).toString(16).padStart(2, "0");
   const titleFonts = {
     inherit: fonts[a.fontFamily],
-    manrope: 'Manrope, "Segoe UI", sans-serif',
-    bricolage: '"Bricolage Grotesque", "Trebuchet MS", sans-serif',
+    manrope: fonts.modern,
+    bricolage: 'var(--font-bricolage, "Trebuchet MS"), sans-serif',
     classic: fonts.classic,
   };
   const muted = a.mutedTextColor ?? mixColor(a.textColor, 0.72, a.surfaceColor);

@@ -105,7 +105,14 @@ try {
     .waitFor();
   await page.getByRole("button", { name: /^Sorveteria e açaí/ }).click();
   const toolbar = page.getByRole("navigation", { name: "Personalização" });
-  await toolbar.getByRole("button", { name: "Layout" }).click();
+  for (const section of ["Texto", "Imagens", "Cartões", "Navegação", "Produto", "Janelas", "Layout"]) {
+    await toolbar.getByRole("button", { name: section, exact: true }).click();
+    await page.locator(".studio-panel-head").getByText(section, { exact: true }).waitFor();
+  }
+  await page.getByRole("button", { name: "Computador", exact: true }).click();
+  await page.locator(".studio-toolbar select").selectOption("0.5");
+  await page.getByRole("button", { name: "Celular", exact: true }).click();
+  await page.locator(".studio-toolbar select").selectOption("fit");
   await page.locator(".studio-menu").waitFor();
   for (const width of [320, 360, 390, 412, 1440]) {
     await page.setViewportSize({ width, height: 900 });
