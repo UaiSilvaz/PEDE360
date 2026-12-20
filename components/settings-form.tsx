@@ -341,6 +341,7 @@ function Form({
         )}
         {tab === "confirmacao" && (
           <OrderReceiptSettings
+            shopName={data.name}
             value={resolveOrderReceipt(data.appearance)}
             onChange={(receipt) =>
               setData((current) => ({

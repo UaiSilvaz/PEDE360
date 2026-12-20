@@ -160,7 +160,13 @@ try {
   check(updated.status === 200, "configurações persistidas");
   const resetTheme = await call("/api/settings", {
     method: "PUT", cookie: ca,
-    body: { ...updated.data, appearance: { layout: "photos", segment: "general" } },
+    body: {
+      ...updated.data,
+      deliveryMinimum: Number(updated.data.deliveryMinimum),
+      pickupMinimum: Number(updated.data.pickupMinimum),
+      hours: updated.data.hours ?? undefined,
+      appearance: { layout: "photos", segment: "general" },
+    },
   });
   check(resetTheme.status === 200 && resetTheme.data.appearance.productLayout === "grid" &&
     ["priceColor", "mutedTextColor", "borderColor"].every(key => !(key in resetTheme.data.appearance)),

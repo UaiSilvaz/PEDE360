@@ -154,6 +154,11 @@ try {
   await trackingToggle.check();
   await page.getByLabel("Fundo da confirmação").fill("#fff8ec");
   await page.getByLabel("Cor do símbolo e do botão").fill("#005ca0");
+  await page.getByRole("button", { name: "Testar confirmação" }).click();
+  const preview = page.getByRole("dialog", { name: /Pedido de exemplo/ });
+  await preview.getByText("#27").waitFor();
+  assert.equal(await preview.locator("a").count(), 0);
+  await preview.getByRole("button", { name: "Fechar prévia" }).click();
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await page.getByText("Configurações salvas.", { exact: true }).waitFor();
 
@@ -291,6 +296,7 @@ try {
       .getByRole("link", { name: "Enviar pedido pelo WhatsApp" })
       .getAttribute("href"),
   );
+  await page.bringToFront();
   await page.goto(base + "/pedidos");
   await page.getByText("Cliente mobile", { exact: true }).click();
   const controls = page.getByRole("group", { name: "Atualizar pedido" });
@@ -331,6 +337,7 @@ try {
       () => !document.querySelector(".skeleton-stack"),
     );
   }
+  await shop.bringToFront();
   await receipt.getByRole("button", { name: "Voltar ao cardápio", exact: true }).click();
   await receipt.waitFor({ state: "hidden" });
   assert.equal(await shop.getByRole("button", { name: /Ver pedido/ }).count(), 0);
@@ -343,6 +350,7 @@ try {
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   assert(!overflow, "Public menu must fit mobile width");
+  await page.bringToFront();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of [
     "/painel",

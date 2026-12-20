@@ -21,16 +21,18 @@ export default function OrderConfirmation({
   receipt,
   appearance,
   shopName,
+  preview = false,
   onClose,
 }: {
   receipt: OrderReceipt;
   appearance: OrderReceiptAppearance;
   shopName: string;
+  preview?: boolean;
   onClose: () => void;
 }) {
   return (
     <Modal
-      title="Pedido recebido"
+      title={preview ? "Prévia · Pedido de exemplo" : "Pedido recebido"}
       className={appearance.fullScreen ? "receipt-dialog receipt-fullscreen" : "receipt-dialog"}
       style={orderReceiptStyle(appearance)}
       onClose={onClose}
@@ -48,13 +50,21 @@ export default function OrderConfirmation({
           <div><dt>Total do pedido</dt><dd>{money(receipt.total)}</dd></div>
         </dl>
         <div className="receipt-actions">
-          {receipt.trackingUrl && (
+          {preview && appearance.trackingEnabled && (
+            <button type="button" className="receipt-button receipt-primary" disabled>
+              Acompanhar pedido <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
+          {preview && <button type="button" className="receipt-button" disabled>
+            <MessageCircle size={18} aria-hidden="true" /> Enviar pedido pelo WhatsApp
+          </button>}
+          {!preview && receipt.trackingUrl && (
             <Link href={receipt.trackingUrl} prefetch={false} className="receipt-button receipt-primary">
               Acompanhar pedido
               <ChevronRight size={18} aria-hidden="true" />
             </Link>
           )}
-          {receipt.whatsappUrl && (
+          {!preview && receipt.whatsappUrl && (
             <a
               className="receipt-button"
               href={receipt.whatsappUrl}
@@ -67,10 +77,10 @@ export default function OrderConfirmation({
           )}
           <button
             type="button"
-            className={receipt.trackingUrl ? "receipt-button" : "receipt-button receipt-primary"}
+            className={(preview ? appearance.trackingEnabled : receipt.trackingUrl) ? "receipt-button" : "receipt-button receipt-primary"}
             onClick={onClose}
           >
-            Voltar ao cardápio
+            {preview ? "Fechar prévia" : "Voltar ao cardápio"}
           </button>
         </div>
       </div>
