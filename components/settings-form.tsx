@@ -33,7 +33,7 @@ const tabs = [
   {
     id: "aparencia",
     name: "Fotos e marca",
-    hint: "Deixe com a sua cara",
+    hint: "Personalizar cardápio",
     Icon: Palette,
   },
   {
@@ -61,7 +61,7 @@ const descriptions: Record<string, string> = {
     "Marque as formas de pagamento aceitas na entrega ou retirada. A cobrança é feita por você.",
 };
 type Settings = z.output<typeof merchantSchema>;
-type SettingsResponse = Settings & { orderTrackingAvailable: boolean };
+type SettingsResponse = Settings & { orderTrackingAvailable: boolean; backgroundUrl?: string | null };
 function Form({
   initial,
   initialTab,
@@ -70,7 +70,7 @@ function Form({
   initialTab: string;
 }) {
   const { user, refresh } = useWorkspace();
-  const { orderTrackingAvailable, ...initialSettings } = initial;
+  const { orderTrackingAvailable, backgroundUrl, ...initialSettings } = initial;
   const [data, setData] = useState<Settings>({
     ...initialSettings,
     appearance: resolveAppearance(initial.appearance, initial.primaryColor),
@@ -91,7 +91,7 @@ function Form({
   }
   return (
     <form
-      className="panel settings-panel"
+      className={tab === "aparencia" ? "panel appearance-studio" : "panel settings-panel"}
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -109,6 +109,75 @@ function Form({
         }
       }}
     >
+      {tab === "aparencia" ? (
+          <MenuAppearanceEditor
+            value={resolveAppearance(data.appearance, data.primaryColor)}
+            onChange={(appearance) =>
+              setData((current) => ({
+                ...current,
+                appearance,
+                primaryColor: appearance.buttonColor,
+              }))
+            }
+            slug={initial.slug}
+            onBack={() => setTab("loja")}
+            disabled={busy || uploads > 0}
+            images={<div className="stack">
+            <ImageUpload
+              label="Logo"
+              folder="logos"
+              value={{ imageUrl: data.logoUrl, imageKey: data.logoKey }}
+              onChange={(v) =>
+                setData((d) => ({ ...d, logoUrl: v.imageUrl, logoKey: v.imageKey }))
+              }
+              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
+            />
+            <ImageUpload
+              label="Capa"
+              folder="covers"
+              aspectRatio="16 / 9"
+              value={{ imageUrl: data.coverUrl, imageKey: data.coverKey }}
+              onChange={(v) =>
+                setData((d) => ({ ...d, coverUrl: v.imageUrl, coverKey: v.imageKey }))
+              }
+              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
+            />
+            <ImageUpload
+              label="Foto do estabelecimento"
+              folder="establishment"
+              value={{
+                imageUrl: data.imageUrl || null,
+                imageKey: data.imageKey || null,
+              }}
+              onChange={(v) => setData((d) => ({ ...d, ...v }))}
+              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
+            />
+          </div>}
+            name={data.name}
+            description={data.description}
+            logoUrl={data.logoUrl}
+            coverUrl={data.coverUrl}
+            backgroundUrl={backgroundUrl}
+            onBusyChange={(busy) => setUploads((n) => n + (busy ? 1 : -1))}
+            onIconChange={(image) => setData((current) => ({
+              ...current,
+              appearance: {
+                ...resolveAppearance(current.appearance, current.primaryColor),
+                iconAsset: image.imageUrl && image.imageKey ? { imageUrl: image.imageUrl, imageKey: image.imageKey } : null,
+              },
+            }))}
+            onBackgroundChange={(image) => setData((current) => ({
+              ...current,
+              appearance: {
+                ...resolveAppearance(current.appearance, current.primaryColor),
+                backgroundStyle: image.imageKey ? "image" : "solid",
+                backgroundAsset: image.imageKey && image.imageUrl
+                  ? { imageKey: image.imageKey, imageUrl: image.imageUrl } : null,
+              },
+            }))}
+          />
+      ) : (
+      <>
       <nav className="settings-tabs">
         {tabs.map(({ id, name, hint, Icon }) => (
           <button
@@ -270,57 +339,9 @@ function Form({
             </label>
           </div>
         )}
-        {tab === "aparencia" && (
-          <div className="form-grid">
-            <ImageUpload
-              label="Logo"
-              folder="logos"
-              value={{ imageUrl: data.logoUrl, imageKey: data.logoKey }}
-              onChange={(v) =>
-                setData({ ...data, logoUrl: v.imageUrl, logoKey: v.imageKey })
-              }
-              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
-            />
-            <ImageUpload
-              label="Capa"
-              folder="covers"
-              aspectRatio="16 / 9"
-              value={{ imageUrl: data.coverUrl, imageKey: data.coverKey }}
-              onChange={(v) =>
-                setData({ ...data, coverUrl: v.imageUrl, coverKey: v.imageKey })
-              }
-              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
-            />
-            <ImageUpload
-              label="Foto do estabelecimento"
-              folder="establishment"
-              value={{
-                imageUrl: data.imageUrl || null,
-                imageKey: data.imageKey || null,
-              }}
-              onChange={(v) => setData({ ...data, ...v })}
-              onBusyChange={(b) => setUploads((n) => n + (b ? 1 : -1))}
-            />
-          </div>
-        )}
-        {tab === "aparencia" && (
-          <MenuAppearanceEditor
-            value={resolveAppearance(data.appearance, data.primaryColor)}
-            onChange={(appearance) =>
-              setData((current) => ({
-                ...current,
-                appearance,
-                primaryColor: appearance.buttonColor,
-              }))
-            }
-            name={data.name}
-            description={data.description}
-            logoUrl={data.logoUrl}
-            coverUrl={data.coverUrl}
-          />
-        )}
         {tab === "confirmacao" && (
           <OrderReceiptSettings
+            shopName={data.name}
             value={resolveOrderReceipt(data.appearance)}
             onChange={(receipt) =>
               setData((current) => ({
@@ -426,6 +447,8 @@ function Form({
           </button>
         </div>
       </div>
+      </>
+      )}
     </form>
   );
 }

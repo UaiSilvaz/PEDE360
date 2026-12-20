@@ -45,7 +45,9 @@ export async function removeUnusedImage(
     db.merchant.count({
       where: {
         id: merchantId,
-        OR: [{ logoKey: key }, { coverKey: key }, { imageKey: key }],
+        OR: [{ logoKey: key }, { coverKey: key }, { imageKey: key },
+          { appearance: { path: ["iconAsset", "imageKey"], equals: key } },
+          { appearance: { path: ["backgroundAsset", "imageKey"], equals: key } }],
       },
     }),
     db.user.count({ where: { merchantId, imageKey: key } }),

@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, firefox, webkit } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
@@ -7,9 +7,11 @@ const base = process.env.APP_URL || "http://localhost:3000";
 const slug = "browser-" + randomBytes(5).toString("hex");
 const password = randomBytes(24).toString("hex");
 const db = new PrismaClient();
-const browser = await chromium.launch({
-  channel: process.env.PEDE360_BROWSER_CHANNEL || "msedge",
-  headless: true,
+const channel = process.env.PEDE360_BROWSER_CHANNEL || "msedge";
+const engine = { webkit, firefox }[channel] ?? chromium;
+const browser = await engine.launch({
+  ...(engine === chromium && { channel }),
+  headless: process.env.PEDE360_HEADED !== "1",
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
@@ -22,7 +24,10 @@ page.on("framenavigated", (frame) => {
   if (frame === page.mainFrame())
     console.log("Browser route: " + new URL(frame.url()).pathname);
 });
-page.on("pageerror", (e) => errors.push(e.message));
+page.on("pageerror", (e) => {
+  console.log("Panel error", new URL(page.url()).pathname, e.message);
+  errors.push(e.message);
+});
 try {
   await page.goto(base + "/cadastro");
   await page.getByLabel("Estado atendido", { exact: true }).selectOption("SP");
@@ -44,6 +49,8 @@ try {
     .getByRole("button", { name: "Criar estabelecimento", exact: true })
     .click();
   await page.waitForURL(base + "/configuracoes/integracoes/whatsapp");
+  // Let the redirected panel finish checking the session before navigating.
+  await page.getByRole("button", { name: "Salvar meu WhatsApp" }).waitFor();
   await page.goto(base + "/painel");
   await page
     .getByRole("heading", { name: "Início", exact: true })
@@ -71,12 +78,11 @@ try {
     await page.getByLabel("Link do seu cardápio").inputValue(),
     base + "/loja/" + slug,
   );
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "Copiar link" }).click();
-  assert.equal(
-    await page.evaluate(() => navigator.clipboard.readText()),
-    base + "/loja/" + slug,
-  );
+  if (engine === chromium) {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copiar link" }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), base + "/loja/" + slug);
+  }
   await page.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.goto(base + "/configuracoes/integracoes/whatsapp");
   await page
@@ -100,8 +106,35 @@ try {
   });
   await page.goto(base + "/configuracoes?section=aparencia");
   await page
-    .getByRole("heading", { name: "Fotos e marca", exact: true })
+    .getByRole("heading", { name: "Personalizar meu cardápio", exact: true })
     .waitFor();
+  await page.getByRole("button", { name: /^Sorveteria e açaí/ }).click();
+  const toolbar = page.getByRole("navigation", { name: "Personalização" });
+  for (const section of ["Texto", "Imagens", "Cartões", "Navegação", "Produto", "Janelas", "Layout"]) {
+    await toolbar.getByRole("button", { name: section, exact: true }).click();
+    await page.locator(".studio-panel-head").getByText(section, { exact: true }).waitFor();
+  }
+  await page.getByRole("button", { name: "Computador", exact: true }).click();
+  await page.locator(".studio-toolbar select").selectOption("0.5");
+  await page.getByRole("button", { name: "Celular", exact: true }).click();
+  await page.locator(".studio-toolbar select").selectOption("fit");
+  await page.locator(".studio-menu").waitFor();
+  for (const width of [320, 360, 390, 412, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "editor excedeu a tela em " + width);
+  }
+  for (const layout of ["list", "compact", "gallery", "photos"]) {
+    await page.getByLabel("Formato da vitrine").selectOption(layout);
+    assert.equal(await page.locator(".studio-menu").getAttribute("data-menu-layout"), layout);
+  }
+  await toolbar.getByRole("button", { name: "Cores" }).click();
+  await page.getByLabel("Preços", { exact: true }).fill("#753064");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await page.getByText("Configurações salvas.", { exact: true }).waitFor();
+  await page.reload();
+  await toolbar.getByRole("button", { name: "Cores" }).click();
+  assert.equal(await page.getByLabel("Preços", { exact: true }).inputValue(), "#753064");
   await page.goto(base + "/configuracoes");
   await page
     .getByLabel("WhatsApp da loja", { exact: true })
@@ -121,6 +154,11 @@ try {
   await trackingToggle.check();
   await page.getByLabel("Fundo da confirmação").fill("#fff8ec");
   await page.getByLabel("Cor do símbolo e do botão").fill("#005ca0");
+  await page.getByRole("button", { name: "Testar confirmação" }).click();
+  const preview = page.getByRole("dialog", { name: /Pedido de exemplo/ });
+  await preview.getByText("#27").waitFor();
+  assert.equal(await preview.locator("a").count(), 0);
+  await preview.getByRole("button", { name: "Fechar prévia" }).click();
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await page.getByText("Configurações salvas.", { exact: true }).waitFor();
 
@@ -153,7 +191,8 @@ try {
   });
   const publicContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
+    hasTouch: true,
   });
   const shop = await publicContext.newPage();
   await shop.addInitScript(() => {
@@ -166,7 +205,15 @@ try {
   });
   shop.on("pageerror", (e) => errors.push(e.message));
   await shop.goto(base + "/loja/" + slug);
-  for (const width of [320, 360, 390, 430]) {
+  await shop.locator(".store-product-list strong").first().waitFor();
+  for (const colorScheme of ["dark", "light"]) {
+    await shop.emulateMedia({ colorScheme });
+    assert.equal(await shop.locator(".store-product-list strong").first().evaluate(
+      el => getComputedStyle(el).color), "rgb(117, 48, 100)");
+    assert.equal(await shop.locator(".custom-menu").evaluate(
+      el => getComputedStyle(el).backgroundColor), "rgb(255, 240, 249)");
+  }
+  for (const width of [320, 360, 375, 390, 412, 430]) {
     await shop.setViewportSize({ width, height: 844 });
     assert(await shop.evaluate(() =>
       document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -249,15 +296,23 @@ try {
       .getByRole("link", { name: "Enviar pedido pelo WhatsApp" })
       .getAttribute("href"),
   );
+  await page.bringToFront();
   await page.goto(base + "/pedidos");
   await page.getByText("Cliente mobile", { exact: true }).click();
-  await page.getByRole("button", { name: "Confirmado", exact: true }).click();
+  const controls = page.getByRole("group", { name: "Atualizar pedido" });
+  assert.equal(await controls.getByRole("button").count(), 3);
+  await controls.getByRole("button", { name: "Recebido", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByText("Confirmado", { exact: true })
     .first()
     .waitFor();
   await tracking.getByRole("status").filter({ hasText: "Confirmado" }).waitFor({ timeout: 25000 });
+  const message = await page.getByRole("link", { name: "Enviar confirmação pelo WhatsApp" }).getAttribute("href");
+  assert.match(new URL(message).searchParams.get("text"), /PEDIDO ACEITO/);
+  await controls.getByRole("button", { name: "Em preparo" }).click();
+  await controls.getByRole("button", { name: "Pronto para retirada" }).click();
+  await tracking.getByRole("status").filter({ hasText: "Pronto para retirada" }).waitFor({ timeout: 25000 });
   await page.screenshot({
     path: ".local/screenshots/order-desktop.png",
     fullPage: true,
@@ -282,6 +337,7 @@ try {
       () => !document.querySelector(".skeleton-stack"),
     );
   }
+  await shop.bringToFront();
   await receipt.getByRole("button", { name: "Voltar ao cardápio", exact: true }).click();
   await receipt.waitFor({ state: "hidden" });
   assert.equal(await shop.getByRole("button", { name: /Ver pedido/ }).count(), 0);
@@ -294,6 +350,7 @@ try {
     () => document.documentElement.scrollWidth > window.innerWidth,
   );
   assert(!overflow, "Public menu must fit mobile width");
+  await page.bringToFront();
   await page.setViewportSize({ width: 390, height: 844 });
   for (const route of [
     "/painel",

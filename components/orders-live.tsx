@@ -9,13 +9,8 @@ import Modal from "./shared/modal";
 import CourierPicker from "./courier-picker";
 import { useWorkspace } from "./workspace-context";
 import { can, canChangeOrderStatus } from "@/lib/security/permissions";
-const next: Record<string, string> = {
-  RECEIVED: "CONFIRMED",
-  CONFIRMED: "PREPARING",
-  PREPARING: "READY",
-  READY: "DELIVERING",
-  DELIVERING: "FINISHED",
-};
+import { orderSteps } from "@/lib/order-progress";
+import { acceptanceMessage } from "@/lib/whatsapp/order-update";
 export default function OrdersLive({
   overview = false,
 }: {
@@ -32,10 +27,9 @@ export default function OrdersLive({
   const [selectedId, setSelectedId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const selected = r.data?.find((o) => o.id === selectedId);
-  const nextStatus =
-    selected?.status === "READY" && selected.type !== "DELIVERY"
-      ? "FINISHED"
-      : selected && next[selected.status];
+  const active = selected && !["FINISHED", "CANCELED"].includes(selected.status);
+  const acceptanceUrl = selected?.customer && selected.status === "CONFIRMED" && can(user.role, "whatsapp")
+    ? whatsappLink(selected.customer.phone, acceptanceMessage(selected)) : null;
   async function update(order: OrderView, status: string) {
     if (
       status === "CANCELED" &&
@@ -159,6 +153,31 @@ export default function OrdersLive({
                 {statusLabels[selected.status]}
               </span>
             </div>
+            {active && (
+              <div className="order-controls" role="group" aria-label="Atualizar pedido">
+                {orderSteps(selected.type).map(({ status, label }, index) => {
+                  const permitted = canChangeOrderStatus(user.role, status);
+                  const next = [
+                    selected.status === "RECEIVED",
+                    selected.status === "CONFIRMED",
+                    selected.status === "READY" && selected.type === "DELIVERY" ||
+                      selected.status === "PREPARING" && canChangeOrderStatus(user.role, "READY"),
+                  ][index];
+                  return (
+                    <button key={status} disabled={!permitted || !next || busy}
+                      aria-current={selected.status === status ? "step" : undefined}
+                      onClick={() => void update(selected, status)}>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            {acceptanceUrl && (
+              <a href={acceptanceUrl} target="_blank" rel="noreferrer" className="outline-btn">
+                Enviar confirmação pelo WhatsApp
+              </a>
+            )}
             {selected.items.map((i) => (
               <div key={i.id}>
                 <div className="line-item">
@@ -226,13 +245,15 @@ export default function OrdersLive({
                     Conversar no WhatsApp
                   </a>
                 )}
-              {nextStatus && canChangeOrderStatus(user.role, nextStatus) && (
-                <button
-                  className="primary-btn"
-                  disabled={busy}
-                  onClick={() => void update(selected, nextStatus)}
-                >
-                  {statusLabels[nextStatus]}
+              {selected.status === "PREPARING" && selected.type === "DELIVERY" &&
+                canChangeOrderStatus(user.role, "READY") && (
+                  <button className="outline-btn" disabled={busy} onClick={() => void update(selected, "READY")}>
+                    Pronto para despacho
+                  </button>
+                )}
+              {["READY", "DELIVERING"].includes(selected.status) && canChangeOrderStatus(user.role, "FINISHED") && (
+                <button className="primary-btn" disabled={busy} onClick={() => void update(selected, "FINISHED")}>
+                  Finalizar pedido
                 </button>
               )}
               {canChangeOrderStatus(user.role, "CANCELED") &&

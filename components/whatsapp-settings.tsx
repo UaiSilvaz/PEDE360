@@ -6,10 +6,11 @@ import { useResource, ResourceState } from "./shared/resource";
 import type { IntegrationView, WhatsAppTemplate } from "@/lib/whatsapp/types";
 import { toast } from "sonner";
 import WhatsAppAutoReply from "./whatsapp-auto-reply";
+import { acceptanceMessage } from "@/lib/whatsapp/order-update";
 import WhatsAppNumber from "./whatsapp-number";
 const labels = {
   orderReceivedWhatsapp: "Pedido recebido",
-  orderConfirmedWhatsapp: "Pedido confirmado",
+  orderConfirmedWhatsapp: "Pedido aceito pela loja (botão Recebido)",
   orderPreparingWhatsapp: "Em preparo",
   orderReadyWhatsapp: "Pronto",
   orderOutForDeliveryWhatsapp: "Saiu para entrega",
@@ -66,6 +67,14 @@ function Notifications() {
             }
           }}
         >
+          <details>
+            <summary>Ver exemplo da confirmação de pedido</summary>
+            <p style={{ whiteSpace: "pre-line" }}>{acceptanceMessage({
+              code: 1, customer: { name: "Ana" }, total: 68.41,
+              type: "DELIVERY", address: "Rua das Flores, 123",
+            })}</p>
+            <p>Com autorização do cliente, a mensagem completa é enviada na conversa ativa. Fora da janela de atendimento, vale o modelo aprovado abaixo.</p>
+          </details>
           {Object.entries(labels).map(([key, label]) => (
             <label className="check-label" key={key}>
               <input

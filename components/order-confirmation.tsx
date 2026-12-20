@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Check, ChevronRight, MessageCircle } from "lucide-react";
 import { money } from "@/lib/client";
-import type { OrderReceipt } from "@/lib/view-types";
+import { typeLabels, type OrderReceipt } from "@/lib/view-types";
 import {
   orderReceiptStyle,
   type OrderReceiptAppearance,
@@ -21,16 +21,18 @@ export default function OrderConfirmation({
   receipt,
   appearance,
   shopName,
+  preview = false,
   onClose,
 }: {
   receipt: OrderReceipt;
   appearance: OrderReceiptAppearance;
   shopName: string;
+  preview?: boolean;
   onClose: () => void;
 }) {
   return (
     <Modal
-      title="Pedido recebido"
+      title={preview ? "Prévia · Pedido de exemplo" : "Pedido recebido"}
       className={appearance.fullScreen ? "receipt-dialog receipt-fullscreen" : "receipt-dialog"}
       style={orderReceiptStyle(appearance)}
       onClose={onClose}
@@ -38,22 +40,31 @@ export default function OrderConfirmation({
       <div className="receipt-content">
         <div className="receipt-summary" role="status">
           <OrderSuccessMark />
-          <p className="receipt-order-number">Pedido #{receipt.code}</p>
-          <p><strong>{shopName}</strong> recebeu o seu pedido.</p>
+          <p className="receipt-order-number">Tudo certo!</p>
+          <p><strong>{shopName}</strong> recebeu seu pedido.</p>
         </div>
         <dl className="receipt-total">
-          <dt>Total do pedido</dt>
-          <dd>{money(receipt.total)}</dd>
+          <div><dt>Pedido</dt><dd>#{receipt.code}</dd></div>
+          <div><dt>Modalidade</dt><dd>{typeLabels[receipt.type]}</dd></div>
+          <div><dt>Pagamento escolhido</dt><dd>{receipt.paymentMethod}</dd></div>
+          <div><dt>Total do pedido</dt><dd>{money(receipt.total)}</dd></div>
         </dl>
-        <p className="receipt-payment">O pagamento segue a forma escolhida no pedido.</p>
         <div className="receipt-actions">
-          {receipt.trackingUrl && (
+          {preview && appearance.trackingEnabled && (
+            <button type="button" className="receipt-button receipt-primary" disabled>
+              Acompanhar pedido <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
+          {preview && <button type="button" className="receipt-button" disabled>
+            <MessageCircle size={18} aria-hidden="true" /> Enviar pedido pelo WhatsApp
+          </button>}
+          {!preview && receipt.trackingUrl && (
             <Link href={receipt.trackingUrl} prefetch={false} className="receipt-button receipt-primary">
               Acompanhar pedido
               <ChevronRight size={18} aria-hidden="true" />
             </Link>
           )}
-          {receipt.whatsappUrl && (
+          {!preview && receipt.whatsappUrl && (
             <a
               className="receipt-button"
               href={receipt.whatsappUrl}
@@ -66,10 +77,10 @@ export default function OrderConfirmation({
           )}
           <button
             type="button"
-            className={receipt.trackingUrl ? "receipt-button" : "receipt-button receipt-primary"}
+            className={(preview ? appearance.trackingEnabled : receipt.trackingUrl) ? "receipt-button" : "receipt-button receipt-primary"}
             onClick={onClose}
           >
-            Voltar ao cardápio
+            {preview ? "Fechar prévia" : "Voltar ao cardápio"}
           </button>
         </div>
       </div>

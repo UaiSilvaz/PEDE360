@@ -2,17 +2,21 @@
 import { Volume2 } from "lucide-react";
 import { orderReceiptStyle, type OrderReceiptAppearance } from "@/lib/menu-appearance";
 import { prepareConfirmationSound } from "@/lib/confirmation-sound";
-import { OrderSuccessMark } from "./order-confirmation";
+import { useState } from "react";
+import OrderConfirmation, { OrderSuccessMark } from "./order-confirmation";
 
 export default function OrderReceiptSettings({
   value,
   onChange,
   trackingAvailable,
+  shopName,
 }: {
   value: OrderReceiptAppearance;
   onChange: (value: OrderReceiptAppearance) => void;
+  shopName: string;
   trackingAvailable: boolean;
 }) {
+  const [preview, setPreview] = useState(false);
   return (
     <div className="stack receipt-settings">
       <label className="check-label">
@@ -77,7 +81,14 @@ export default function OrderReceiptSettings({
       <div className="receipt-settings-preview" style={orderReceiptStyle(value)}>
         <OrderSuccessMark />
         <strong>Pedido recebido</strong>
+        <button type="button" className="receipt-button receipt-primary" onClick={() => {
+          setPreview(true);
+          void prepareConfirmationSound(value.soundEnabled)?.(true);
+        }}>Testar confirmação</button>
       </div>
+      {preview && <OrderConfirmation preview shopName={shopName} appearance={value}
+        receipt={{ type: "DELIVERY", code: 27, paymentMethod: "Pix", total: 25.98 }}
+        onClose={() => setPreview(false)} />}
     </div>
   );
 }

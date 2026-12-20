@@ -350,7 +350,9 @@ export async function changeStatus(
       });
       if (!order)
         throw new ApiError(404, "NOT_FOUND", "Pedido não encontrado.");
-      if (!transitions[order.status].includes(status))
+      const dispatchFromKitchen = order.status === "PREPARING" &&
+        order.type === "DELIVERY" && status === "DELIVERING" && canChangeOrderStatus(role, "READY");
+      if (!dispatchFromKitchen && !transitions[order.status].includes(status))
         throw new ApiError(
           409,
           "STATUS",

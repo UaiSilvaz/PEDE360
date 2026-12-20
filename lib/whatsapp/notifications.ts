@@ -1,3 +1,4 @@
+import { acceptanceMessage } from "./order-update";
 import { db } from "@/lib/db";
 import { sendTextMessage, sendTemplateMessage } from "./messages";
 import { notificationKeys } from "@/lib/services/orders";
@@ -54,13 +55,9 @@ export async function processNotifications(merchantId: string) {
         await sendTextMessage(
           merchantId,
           customer.phone,
-          "Olá, " +
-            customer.name +
-            ". Seu pedido #" +
-            job.order.code +
-            " está " +
-            labels[job.status] +
-            ".",
+          job.status === "CONFIRMED"
+            ? acceptanceMessage({ ...job.order, total: job.order.total.toString() })
+            : "Olá, " + customer.name + ". Seu pedido #" + job.order.code + " está " + labels[job.status] + ".",
         );
       } else {
         if (!settings.templateName) throw new Error("TEMPLATE_REQUIRED");
