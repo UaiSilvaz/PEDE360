@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import SoundToggle from "./sound-toggle";
+import { playCue } from "@/lib/interaction-sound";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -38,6 +40,49 @@ function itemPrice(item: CartItem) {
       .reduce((s, o) => s + Number(o.price), 0)
   );
 }
+const ProductCard = memo(function ProductCard({
+  product, disabled, quick, onOpen, onAdd,
+}: {
+  product: CatalogProduct;
+  disabled: boolean;
+  quick: boolean;
+  onOpen: (item: CatalogProduct) => void;
+  onAdd: (item: CatalogProduct, options: string[], notes: string) => void;
+}) {
+  const hasOptions = product.optionGroups.length > 0;
+  const notice = disabled ? "store-closed-notice" : undefined;
+  return (
+    <article className="menu-product-card">
+      <div>
+        <h3>
+          <button type="button" className="menu-product-name" disabled={disabled}
+            aria-haspopup="dialog" aria-describedby={notice} onClick={() => onOpen(product)}>
+            {product.name}
+          </button>
+        </h3>
+        <p>{product.description}</p>
+        <strong>{money(product.price)}</strong>
+        {hasOptions && <small>Personalize seu pedido</small>}
+      </div>
+      <div className="product-photo">
+        {product.imageUrl ? (
+          <img src={product.imageUrl} loading="lazy" decoding="async" alt={product.name} />
+        ) : (
+          <span className="image-placeholder" aria-hidden="true">M</span>
+        )}
+        <button type="button" className="product-add-label"
+          aria-label={"Adicionar " + product.name} disabled={disabled}
+          aria-describedby={notice} aria-haspopup={quick && !hasOptions ? undefined : "dialog"}
+          title={disabled ? "Loja fechada: pedidos indisponíveis no momento" : undefined}
+          onClick={() => quick && !hasOptions ? onAdd(product, [], "") : onOpen(product)}>
+          <Plus size={13} aria-hidden="true" />
+          <span>Adicionar</span>
+        </button>
+      </div>
+    </article>
+  );
+});
+
 function ProductChoices({
   product,
   onAdd,
@@ -548,21 +593,28 @@ export default function Storefront({
   const [checkout, setCheckout] = useState(false);
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<OrderReceipt>();
-  const menuAppearance = resolveAppearance(store.appearance, store.primaryColor);
+  const menuAppearance = useMemo(() => resolveAppearance(store.appearance, store.primaryColor),
+    [store.appearance, store.primaryColor]);
+  const style = useMemo(() => admin ? undefined : menuStyle(menuAppearance), [admin, menuAppearance]);
   const dock = !admin && menuAppearance.cartPlacement === "dock" && menuAppearance.dockShortcuts.length > 0;
   const searchInput = useRef<HTMLInputElement>(null);
   const filters = useRef<HTMLDivElement>(null);
   const iceCream = !admin && menuAppearance.segment === "ice-cream";
-  const list = store.products.filter(
-    (p) =>
+  const list = useMemo(() => {
+    if (!category && !query) return store.products;
+    const term = query.toLowerCase();
+    return store.products.filter((p) =>
       (!category || p.categoryId === category) &&
-      (p.name + " " + p.description)
-        .toLowerCase()
-        .includes(query.toLowerCase()),
-  );
+      (!term || (p.name + " " + (p.description ?? "")).toLowerCase().includes(term)));
+  }, [store.products, category, query]);
   const count = cart.reduce((n, i) => n + i.quantity, 0);
   const total = cart.reduce((n, i) => n + itemPrice(i) * i.quantity, 0);
-  function add(product: CatalogProduct, optionIds: string[], notes: string) {
+  const openProduct = useCallback((product: CatalogProduct) => {
+    playCue("open");
+    setSelected(product);
+  }, []);
+  const add = useCallback((product: CatalogProduct, optionIds: string[], notes: string) => {
+    playCue("add");
     const key = JSON.stringify([product.id, [...optionIds].sort(), notes]);
     setCart((items) => {
       const existing = items.find((i) => i.key === key);
@@ -576,8 +628,9 @@ export default function Storefront({
     });
     setSelected(undefined);
     toast.success("Item adicionado.");
-  }
+  }, []);
   function quantity(key: string, delta: number) {
+    playCue(delta > 0 ? "add" : "remove");
     setCart((items) =>
       items
         .map((i) =>
@@ -594,7 +647,7 @@ export default function Storefront({
       {...(!admin && menuAttributes(menuAppearance))}
       data-placement={admin ? undefined : menuAppearance.cartPlacement}
       data-segment={admin ? undefined : menuAppearance.segment}
-      style={admin ? undefined : menuStyle(menuAppearance)}
+      style={style}
     >
       {!admin && (
         <>
@@ -650,6 +703,7 @@ export default function Storefront({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {!admin && <SoundToggle />}
       </div>
       <div className="store-cats">
         <button
@@ -665,7 +719,7 @@ export default function Storefront({
             onClick={() => setCategory(c.id)}
           >
             {c.imageUrl && (
-              <img src={c.imageUrl} alt="" width={22} height={22} />
+              <img src={c.imageUrl} loading="lazy" decoding="async" alt="" width={22} height={22} />
             )}{" "}
             {c.name}
           </button>
@@ -694,10 +748,10 @@ export default function Storefront({
                         ? "store-closed-notice"
                         : undefined
                     }
-                    onClick={() => setSelected(p)}
+                    onClick={() => openProduct(p)}
                   >
                     {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} />
+                      <img src={p.imageUrl} alt={p.name} loading="lazy" decoding="async" />
                     ) : (
                       <span className="image-placeholder">PEDE360</span>
                     )}
@@ -716,46 +770,8 @@ export default function Storefront({
           </h2>
           <div className="store-product-list">
             {list.map((p) => (
-              <article key={p.id}>
-                <div>
-                  <h3>
-                    <button className="menu-product-name" disabled={!admin && !store.isOpen}
-                      onClick={() => setSelected(p)}>{p.name}</button>
-                  </h3>
-                  <p>{p.description}</p>
-                  <strong>{money(p.price)}</strong>
-                  {p.optionGroups.length > 0 && (
-                    <small>Personalize seu pedido</small>
-                  )}
-                </div>
-                <button
-                  className="product-photo"
-                  aria-label={"Adicionar " + p.name}
-                  disabled={!store.isOpen && !admin}
-                  title={
-                    !store.isOpen && !admin
-                      ? "Loja fechada: pedidos indisponíveis no momento"
-                      : undefined
-                  }
-                  aria-describedby={
-                    !store.isOpen && !admin ? "store-closed-notice" : undefined
-                  }
-                  onClick={() => {
-                    if (!admin && menuAppearance.quickAdd && p.optionGroups.length === 0) add(p, [], "");
-                    else setSelected(p);
-                  }}
-                >
-                  {p.imageUrl ? (
-                    <img src={p.imageUrl} alt={p.name} />
-                  ) : (
-                    <span className="image-placeholder">M</span>
-                  )}
-                  <i className="product-add-label">
-                    <Plus size={13} aria-hidden="true" />
-                    <span>Adicionar</span>
-                  </i>
-                </button>
-              </article>
+              <ProductCard key={p.id} product={p} disabled={!admin && !store.isOpen}
+                quick={!admin && menuAppearance.quickAdd} onOpen={openProduct} onAdd={add} />
             ))}
           </div>
           {!list.length && (
@@ -793,6 +809,7 @@ export default function Storefront({
           className={dock ? "floating-cart above-dock" : "floating-cart"}
           onClick={() => {
             setCheckout(false);
+            playCue("open");
             setCartOpen(true);
           }}
         >
@@ -875,7 +892,7 @@ export default function Storefront({
               <button
                 className="primary-btn"
                 disabled={!cart.length}
-                onClick={() => setCheckout(true)}
+                onClick={() => { playCue("open"); setCheckout(true); }}
               >
                 Continuar para identificação
               </button>

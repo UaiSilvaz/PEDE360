@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { playCue } from "@/lib/interaction-sound";
+import { useEffect, useRef, useState } from "react";
 import { useResource, ResourceState } from "./shared/resource";
 import { api, money } from "@/lib/client";
 import { toast } from "sonner";
@@ -21,6 +22,14 @@ export default function OrdersLive({
     overview ? "/api/orders?view=active" : "/api/orders",
     5000,
   );
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!r.data) return;
+    const previous = known.current;
+    if (previous && r.data.some((order) => order.status === "RECEIVED" && !previous.has(order.id)))
+      playCue("incoming");
+    known.current = new Set(r.data.map((order) => order.id));
+  }, [r.data]);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   const [type, setType] = useState("");
@@ -42,6 +51,7 @@ export default function OrdersLive({
         method: "PATCH",
         body: JSON.stringify({ id: order.id, status }),
       });
+      playCue(status === "CANCELED" ? "remove" : "status");
       await r.refresh();
       toast.success("Status atualizado.");
     } catch (e) {

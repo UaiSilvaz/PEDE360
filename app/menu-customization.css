@@ -116,7 +116,7 @@
   background: var(--panel);
   border-radius: var(--menu-button-radius);
 }
-.custom-menu .product-photo i {
+.custom-menu .product-photo .product-add-label {
   background: var(--menu-action-bg);
   color: var(--menu-action-text);
 }
@@ -369,7 +369,8 @@ html[data-theme="dark"] .custom-menu .primary-btn:hover {
   gap: 3px;
   width: auto;
   height: auto;
-  min-height: 28px;
+  min-height: 36px;
+  min-width: 36px;
   padding: 3px 6px;
   border-radius: var(--menu-button-radius);
   font-size: 0.6875rem;
@@ -436,7 +437,7 @@ html[data-theme="dark"] .custom-menu .primary-btn:hover {
   backdrop-filter: blur(var(--menu-blur));
 }
 .custom-menu :is(.store-product-list, .featured-card) { box-shadow: var(--menu-shadow); }
-.custom-menu :is(.floating-cart, .primary-btn, .product-photo i, .menu-preview-action) {
+.custom-menu :is(.floating-cart, .primary-btn, .product-photo .product-add-label, .menu-preview-action) {
   box-shadow: var(--menu-button-shadow);
 }
 .custom-menu :is(.store-search, input, textarea, select) { background: var(--menu-field); }
@@ -517,13 +518,14 @@ html[data-theme="dark"] .custom-menu .primary-btn:hover {
 .custom-menu[data-menu-layout="compact"] .product-photo { height: 44px; min-width: 44px; }
 .custom-menu[data-menu-layout="compact"] .product-photo > :is(img, .image-placeholder),
 .custom-menu[data-action="icon"] .product-add-label span { display: none; }
-.custom-menu[data-menu-layout="compact"] .product-photo i {
-  position: static;
+.custom-menu[data-menu-layout="compact"] .product-photo .product-add-label {
+  position: relative;
+  inset: auto;
   min-height: 44px;
   width: 100%;
 }
-.custom-menu[data-action="full"] .product-photo i { inset: auto 4px 4px; min-height: 38px; }
-.custom-menu[data-action="icon"] .product-photo i { min-width: 38px; min-height: 38px; }
+.custom-menu[data-action="full"] .product-photo .product-add-label { inset: auto 4px 4px; min-height: 38px; }
+.custom-menu[data-action="icon"] .product-photo .product-add-label { min-width: 38px; min-height: 38px; }
 .custom-menu .modal:not(.receipt-dialog) { background: var(--menu-modal); }
 .custom-menu .modal::backdrop {
   background: var(--menu-backdrop);
@@ -729,3 +731,53 @@ html[data-theme="dark"] .custom-menu .primary-btn:hover {
   .studio-toolbar { padding: 6px; }
   .studio-toolbar button { padding: 6px 4px; }
 }
+
+/* The title's hit area extends over the card. Add stays a separate button above it. */
+.menu-product-card { position: relative; isolation: isolate; min-width: 0; }
+.menu-product-card > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.menu-product-card .menu-product-name { position: static; }
+.menu-product-card .menu-product-name::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: var(--menu-card-radius, 10px);
+}
+.menu-product-card .menu-product-name:focus-visible::after {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.menu-product-card .product-add-label:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
+.menu-product-card button, .sound-toggle { touch-action: manipulation; }
+.menu-product-card .menu-product-name:enabled:active::after {
+  background: currentColor;
+  opacity: .07;
+}
+.menu-product-card .product-add-label:enabled:active { transform: scale(.96); }
+.pos-store .product-add-label span { display: none; }
+.pos-store .product-add-label { width: 40px; height: 40px; }
+.store-search .sound-toggle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: transparent;
+  border-radius: 50%;
+  margin-right: -9px;
+  color: var(--text);
+}
+@media (hover: hover) {
+  .menu-product-card .menu-product-name:enabled:hover { text-decoration: underline; }
+  .sound-toggle:hover { background-color: var(--green-soft); }
+}
+@media (pointer: coarse) {
+  .custom-menu .product-photo > button.product-add-label { min-height: 40px; min-width: 40px; }
+}
+
+.custom-menu[data-menu-layout="compact"] .product-photo .product-add-label { inset: auto; }
+.sidebar-mobile-tools { flex-wrap: wrap; }

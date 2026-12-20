@@ -1523,7 +1523,10 @@ a {
 .product-photo > span {
   font-size: 42px;
 }
-.product-photo i {
+.product-photo .product-add-label {
+  border: 0;
+  padding: 0;
+  z-index: 2;
   position: absolute;
   right: 6px;
   bottom: 6px;

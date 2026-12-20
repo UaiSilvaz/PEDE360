@@ -33,6 +33,7 @@ import type { SessionView } from "@/lib/view-types";
 import { can, type Permission } from "@/lib/security/permissions";
 import { WorkspaceContext } from "./workspace-context";
 import StoreAvailability from "./store-availability";
+import SoundToggle from "./sound-toggle";
 import ShareMenu from "./share-menu";
 import Modal from "./shared/modal";
 import { toast } from "sonner";
@@ -199,6 +200,7 @@ export default function DashboardShell({
           </nav>
           <div className="sidebar-bottom">
             <div className="sidebar-mobile-tools">
+              <SoundToggle label />
               <button
                 type="button"
                 onClick={() => {
@@ -279,6 +281,7 @@ export default function DashboardShell({
             <div className="top-actions">
               <StoreAvailability />
               {pathname !== "/painel" && <ShareMenu compact />}
+              <SoundToggle className="icon-btn utility-button" />
               <button
                 className="icon-btn utility-button"
                 title="Alternar tema"

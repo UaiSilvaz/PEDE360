@@ -1,5 +1,7 @@
+import { isMuted } from "./interaction-sound";
+
 export function prepareConfirmationSound(enabled: boolean) {
-  if (!enabled || typeof window.AudioContext !== "function") return undefined;
+  if (!enabled || isMuted() || typeof window === "undefined" || typeof window.AudioContext !== "function") return undefined;
 
   try {
     const audio = new window.AudioContext();
@@ -11,7 +13,7 @@ export function prepareConfirmationSound(enabled: boolean) {
         return;
       }
       await ready;
-      if (audio.state !== "running") {
+      if (isMuted() || audio.state !== "running") {
         close();
         return;
       }
@@ -24,7 +26,7 @@ export function prepareConfirmationSound(enabled: boolean) {
           const volume = audio.createGain();
           oscillator.frequency.value = frequency;
           volume.gain.setValueAtTime(0.001, at);
-          volume.gain.exponentialRampToValueAtTime(0.11, at + 0.025);
+          volume.gain.exponentialRampToValueAtTime(0.065, at + 0.025);
           volume.gain.exponentialRampToValueAtTime(0.001, at + 0.19);
           oscillator.connect(volume);
           volume.connect(audio.destination);

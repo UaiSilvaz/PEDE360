@@ -199,7 +199,8 @@ try {
     if (!window.AudioContext) return;
     const create = AudioContext.prototype.createOscillator;
     AudioContext.prototype.createOscillator = function () {
-      document.documentElement.dataset.confirmationTone = "played";
+      const data = document.documentElement.dataset;
+      data.tones = String(Number(data.tones || 0) + 1);
       return create.call(this);
     };
   });
@@ -220,6 +221,32 @@ try {
     ), `cardápio tem rolagem horizontal em ${width}px`);
   }
   await shop.setViewportSize({ width: 390, height: 844 });
+  const card = shop.locator(".menu-product-card").first();
+  const productModal = shop.getByRole("dialog", { name: "Burger da casa", exact: true });
+  await shop.getByRole("button", { name: "Silenciar sons" }).click();
+  await shop.reload();
+  await shop.getByRole("button", { name: "Ativar sons" }).waitFor();
+  await card.scrollIntoViewIfNeeded();
+  // Real pointer, not a synthetic click on the title. Hit padding, description, price and photo.
+  for (const target of ["padding", "p", "strong", ".product-photo"]) {
+    const bounds = await (target === "padding" ? card : card.locator(target)).boundingBox();
+    assert(bounds);
+    const x = bounds.x + (target === "padding" ? 10 : bounds.width / 2);
+    const y = bounds.y + (target === "padding" ? 8 : target === ".product-photo" ? 14 : bounds.height / 2);
+    await shop.mouse.click(x, y);
+    await productModal.waitFor();
+    await productModal.getByRole("button", { name: "Fechar", exact: true }).click();
+    await productModal.waitFor({ state: "hidden" });
+  }
+  const title = card.getByRole("button", { name: "Burger da casa", exact: true });
+  await title.press("Enter");
+  await productModal.waitFor();
+  await shop.keyboard.press("Escape");
+  await productModal.waitFor({ state: "hidden" });
+  assert.equal(await shop.evaluate(() => Number(document.documentElement.dataset.tones || 0)), 0);
+  assert.equal(await shop.getByRole("button", { name: /Ver pedido/ }).count(), 0);
+  await shop.getByRole("button", { name: "Ativar sons" }).click();
+  await shop.waitForFunction(() => Number(document.documentElement.dataset.tones) >= 2);
   await page
     .getByRole("button", { name: "Pausar pedidos da loja" })
     .first()
@@ -236,6 +263,7 @@ try {
       .isDisabled(),
   );
   await shop.locator("#store-closed-notice").waitFor();
+  assert(await shop.locator(".menu-product-name").first().isDisabled());
   await page
     .getByRole("button", { name: "Abrir loja para pedidos" })
     .first()
@@ -270,12 +298,13 @@ try {
     path: ".local/screenshots/checkout-mobile.png",
     fullPage: true,
   });
+  await shop.evaluate(() => { document.documentElement.dataset.tones = "0"; });
   await shop
     .getByRole("button", { name: "Confirmar pedido", exact: true })
     .click();
   const receipt = shop.getByRole("dialog", { name: "Pedido recebido" });
   await receipt.waitFor();
-  await shop.waitForFunction(() => document.documentElement.dataset.confirmationTone === "played");
+  await shop.waitForFunction(() => Number(document.documentElement.dataset.tones) === 3);
   assert(await receipt.evaluate((dialog) => dialog.classList.contains("receipt-fullscreen")));
   assert.equal(await receipt.evaluate((dialog) => getComputedStyle(dialog).backgroundColor), "rgb(255, 248, 236)");
   const trackingHref = await receipt.getByRole("link", { name: "Acompanhar pedido" }).getAttribute("href");
