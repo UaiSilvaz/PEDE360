@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -7,9 +7,12 @@ import { toast } from "sonner";
 import { Search, ShoppingBag, Plus, Minus } from "lucide-react";
 import { api, money } from "@/lib/client";
 import { orderSchema, type OrderInput } from "@/lib/schemas/order";
-import type { Store, CatalogProduct } from "@/lib/view-types";
+import type { Store, CatalogProduct, OrderReceipt } from "@/lib/view-types";
 import Modal from "./shared/modal";
-import { menuStyle } from "@/lib/menu-appearance";
+import { normalizePhone } from "@/lib/phone";
+import { menuStyle, resolveAppearance, resolveOrderReceipt } from "@/lib/menu-appearance";
+import { prepareConfirmationSound } from "@/lib/confirmation-sound";
+import OrderConfirmation from "./order-confirmation";
 import DeliveryAddressFields from "./delivery-address-fields";
 import { normalizePlace } from "@/lib/geography/text";
 type CartItem = {
@@ -133,26 +136,25 @@ function Checkout({
   store,
   admin,
   conversationId,
-  onDone,
+  onConfirmed,
+  onSubmittingChange,
 }: {
   items: CartItem[];
   store: Store;
   admin: boolean;
   conversationId?: string;
-  onDone: () => void;
+  onConfirmed: (receipt: OrderReceipt) => void;
+  onSubmittingChange: (submitting: boolean) => void;
 }) {
   const [step, setStep] = useState(1);
   const [review, setReview] = useState<{ input: OrderInput; quote: Quote }>();
-  const [result, setResult] = useState<{
-    code: number;
-    total: number;
-    whatsappUrl?: string;
-  }>();
+  const confirming = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const {
     register,
     handleSubmit,
+    trigger,
     control,
     setValue,
     formState: { errors },
@@ -219,51 +221,42 @@ function Checkout({
     }
   });
   async function confirmOrder() {
-    if (!review || busy) return;
+    if (!review || busy || confirming.current) return;
+    confirming.current = true;
     setBusy(true);
+    setError("");
+    onSubmittingChange(true);
+    const completeSound = prepareConfirmationSound(
+      !admin && resolveOrderReceipt(store.appearance).soundEnabled,
+    );
     try {
-      const receipt = await api<{
-        code: number;
-        total: number;
-        whatsappUrl?: string;
-      }>(endpoint, { method: "POST", body: JSON.stringify(review.input) });
-      setResult(receipt);
-      toast.success("Pedido #" + receipt.code + " recebido.");
+      const receipt = await api<OrderReceipt>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(review.input),
+      });
+      onConfirmed(receipt);
+      void completeSound?.(true);
     } catch (e) {
+      void completeSound?.(false);
       setError((e as Error).message);
     } finally {
+      confirming.current = false;
+      onSubmittingChange(false);
       setBusy(false);
     }
   }
-  if (result)
-    return (
-      <div className="empty-state">
-        <span className="badge badge-green">Pedido recebido</span>
-        <h2>Pedido #{result.code}</h2>
-        <p>Total confirmado: {money(result.total)}</p>
-        <p>
-          O pagamento será combinado com o estabelecimento pela forma escolhida.
-        </p>
-        {result.whatsappUrl && (
-          <a
-            className="primary-btn"
-            href={result.whatsappUrl}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Enviar pedido pelo WhatsApp
-          </a>
-        )}
-        <button className="outline-btn" onClick={onDone}>
-          Concluir
-        </button>
-      </div>
-    );
   return (
     <form
       className="stack"
-      onSubmit={(e) => {
+      noValidate={step === 1}
+      onSubmit={async (e) => {
         e.preventDefault();
+        if (
+          step === 1 &&
+          !(await trigger(["name", "phone", "cpf"], { shouldFocus: true }))
+        ) {
+          return;
+        }
         if (step === 3) void quote();
         else if (step === 4) void confirmOrder();
         else setStep(step + 1);
@@ -281,23 +274,44 @@ function Checkout({
       <div className="form-grid" hidden={step !== 1}>
         <label>
           Nome
-          <input required {...register("name")} />
+          <input
+            required
+            autoComplete="name"
+            aria-label="Nome"
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? "checkout-name-error" : undefined}
+            {...register("name")}
+          />
+          {errors.name && <span id="checkout-name-error" className="field-error" role="alert">{errors.name.message}</span>}
         </label>
         <label>
           Telefone / WhatsApp
           <input
             required
             type="tel"
-            placeholder="5517999999999"
-            {...register("phone")}
+            autoComplete="tel"
+            placeholder="(17) 99999-9999"
+            aria-label="Telefone / WhatsApp"
+            aria-invalid={!!errors.phone}
+            aria-describedby={errors.phone ? "checkout-phone-error" : undefined}
+            {...register("phone", { setValueAs: normalizePhone })}
           />
+          {errors.phone && <span id="checkout-phone-error" className="field-error" role="alert">{errors.phone.message}</span>}
         </label>
         <label>
           CPF (opcional)
-          <input inputMode="numeric" maxLength={11} {...register("cpf")} />
+          <input
+            inputMode="numeric"
+            maxLength={14}
+            aria-label="CPF (opcional)"
+            aria-invalid={!!errors.cpf}
+            aria-describedby={errors.cpf ? "checkout-cpf-error" : undefined}
+            {...register("cpf", { setValueAs: (value: string) => value.replace(/\D/g, "") })}
+          />
+          {errors.cpf && <span id="checkout-cpf-error" className="field-error" role="alert">{errors.cpf.message}</span>}
         </label>
         <label className="span-2 check-label">
-          <input type="checkbox" {...register("whatsappConsent")} /> Aceito
+          <input type="checkbox" {...register("whatsappConsent")} /> Quero
           receber atualizações deste pedido pelo WhatsApp.
         </label>
       </div>
@@ -461,7 +475,7 @@ function Checkout({
           </div>
         </div>
       )}
-      {Object.keys(errors).length > 0 && (
+      {step !== 1 && Object.keys(errors).length > 0 && (
         <p className="field-error" role="alert">
           {Object.values(errors)
             .map((e) => e?.message)
@@ -517,6 +531,9 @@ export default function Storefront({
   const [selected, setSelected] = useState<CatalogProduct>();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
+  const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
+  const [receipt, setReceipt] = useState<OrderReceipt>();
+  const menuAppearance = resolveAppearance(store.appearance, store.primaryColor);
   const list = store.products.filter(
     (p) =>
       (!category || p.categoryId === category) &&
@@ -555,9 +572,8 @@ export default function Storefront({
   return (
     <div
       className={admin ? "pos-store" : "storefront custom-menu"}
-      style={
-        admin ? undefined : menuStyle(store.appearance, store.primaryColor)
-      }
+      data-menu-layout={admin ? undefined : menuAppearance.layout}
+      style={admin ? undefined : menuStyle(menuAppearance)}
     >
       {!admin && (
         <>
@@ -673,7 +689,7 @@ export default function Storefront({
           <h2>
             {category
               ? store.categories.find((c) => c.id === category)?.name
-              : "Feito para você"}
+              : "Produtos"}
           </h2>
           <div className="store-product-list">
             {list.map((p) => (
@@ -705,8 +721,9 @@ export default function Storefront({
                   ) : (
                     <span className="image-placeholder">M</span>
                   )}
-                  <i>
-                    <Plus size={17} />
+                  <i className="product-add-label">
+                    <Plus size={13} aria-hidden="true" />
+                    <span>Adicionar</span>
                   </i>
                 </button>
               </article>
@@ -743,6 +760,7 @@ export default function Storefront({
       {cartOpen && (
         <Modal
           title={checkout ? "Finalizar pedido" : "Seu carrinho"}
+          dismissible={!checkoutSubmitting}
           onClose={() => {
             setCartOpen(false);
             setCheckout(false);
@@ -754,11 +772,13 @@ export default function Storefront({
               admin={admin}
               conversationId={conversationId}
               items={cart}
-              onDone={() => {
+              onConfirmed={(order) => {
                 setCart([]);
                 setCartOpen(false);
                 setCheckout(false);
+                setReceipt(order);
               }}
+              onSubmittingChange={setCheckoutSubmitting}
             />
           ) : (
             <div className="stack">
@@ -808,6 +828,14 @@ export default function Storefront({
             </div>
           )}
         </Modal>
+      )}
+      {receipt && (
+        <OrderConfirmation
+          receipt={receipt}
+          appearance={resolveOrderReceipt(store.appearance)}
+          shopName={store.name}
+          onClose={() => setReceipt(undefined)}
+        />
       )}
     </div>
   );

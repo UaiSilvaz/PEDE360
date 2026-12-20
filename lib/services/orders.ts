@@ -9,7 +9,7 @@ import { canChangeOrderStatus } from "@/lib/security/permissions";
 import { municipality, normalizePlace } from "@/lib/geography/catalog";
 const include = {
   items: { include: { options: true } },
-  customer: true,
+  customer: { select: { id: true, name: true, phone: true } },
   events: { orderBy: { createdAt: "asc" as const } },
 };
 export const notificationKeys = {

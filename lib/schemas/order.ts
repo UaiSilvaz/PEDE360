@@ -4,17 +4,20 @@ export const orderSchema = z
     idempotencyKey: z.uuid(),
     type: z.enum(["DELIVERY", "PICKUP", "TABLE", "SCHEDULED"]),
     conversationId: z.string().optional(),
-    name: z.string().trim().min(2).max(120),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Informe seu nome com pelo menos 2 caracteres.")
+      .max(120, "O nome pode ter até 120 caracteres."),
     phone: z
       .string()
       .regex(
         /^\+?[1-9]\d{9,14}$/,
-        "Informe o telefone com código do país e DDD.",
+        "Informe seu telefone com DDD, como (17) 99999-9999.",
       ),
     cpf: z
       .string()
-      .regex(/^\d{11}$/)
-      .or(z.literal(""))
+      .regex(/^(?:\d{11})?$/, "Informe os 11 números do CPF.")
       .optional(),
     street: z.string().max(180).default(""),
     cityId: z
@@ -71,16 +74,18 @@ export const orderSchema = z
     )
       ctx.addIssue({
         code: "custom",
+        path: ["deliveryZoneId"],
         message: "Preencha o endereço e selecione a região de entrega.",
       });
     if (o.type === "TABLE" && !o.tableNumber)
-      ctx.addIssue({ code: "custom", message: "Informe a mesa." });
+      ctx.addIssue({ code: "custom", path: ["tableNumber"], message: "Informe a mesa." });
     if (
       o.type === "SCHEDULED" &&
       (!o.scheduledAt || new Date(o.scheduledAt) <= new Date())
     )
       ctx.addIssue({
         code: "custom",
+        path: ["scheduledAt"],
         message: "Escolha uma data futura para retirada.",
       });
   });

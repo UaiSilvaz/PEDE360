@@ -15,11 +15,13 @@ import {
   Bike,
   MessageCircle,
   UserRound,
+  ClipboardCheck,
 } from "lucide-react";
 import { useWorkspace } from "./workspace-context";
 import StoreAvailability from "./store-availability";
 import MenuAppearanceEditor from "./menu-appearance-editor";
-import { resolveAppearance } from "@/lib/menu-appearance";
+import { resolveAppearance, resolveOrderReceipt } from "@/lib/menu-appearance";
+import OrderReceiptSettings from "./order-receipt-settings";
 import DeliveryRegionFields from "./delivery-region-fields";
 const tabs = [
   {
@@ -34,6 +36,12 @@ const tabs = [
     hint: "Deixe com a sua cara",
     Icon: Palette,
   },
+  {
+    id: "confirmacao",
+    name: "Confirmação do pedido",
+    hint: "Cores, som e acompanhamento",
+    Icon: ClipboardCheck,
+  },
   { id: "horarios", name: "Horários", hint: "Quando você atende", Icon: Clock },
   {
     id: "pagamentos",
@@ -46,22 +54,25 @@ const descriptions: Record<string, string> = {
   loja: "Seus clientes veem essas informações no cardápio. Preencha do seu jeito.",
   aparencia:
     "Escolha suas fotos e personalize as cores, os botões e os textos do seu cardápio.",
+  confirmacao: "Escolha o que o cliente vê depois de fazer um pedido.",
   horarios:
     "Mostre seus horários aos clientes. Para começar ou pausar os pedidos, use o botão no topo.",
   pagamentos:
     "Marque as formas de pagamento aceitas na entrega ou retirada. A cobrança é feita por você.",
 };
 type Settings = z.output<typeof merchantSchema>;
+type SettingsResponse = Settings & { orderTrackingAvailable: boolean };
 function Form({
   initial,
   initialTab,
 }: {
-  initial: Settings;
+  initial: SettingsResponse;
   initialTab: string;
 }) {
   const { user, refresh } = useWorkspace();
+  const { orderTrackingAvailable, ...initialSettings } = initial;
   const [data, setData] = useState<Settings>({
-    ...initial,
+    ...initialSettings,
     appearance: resolveAppearance(initial.appearance, initial.primaryColor),
     hours: initial.hours || undefined,
     description: initial.description || "",
@@ -308,6 +319,18 @@ function Form({
             coverUrl={data.coverUrl}
           />
         )}
+        {tab === "confirmacao" && (
+          <OrderReceiptSettings
+            value={resolveOrderReceipt(data.appearance)}
+            onChange={(receipt) =>
+              setData((current) => ({
+                ...current,
+                appearance: { ...resolveAppearance(current.appearance, current.primaryColor), receipt },
+              }))
+            }
+            trackingAvailable={orderTrackingAvailable}
+          />
+        )}
         {tab === "horarios" && (
           <div className="stack">
             {(
@@ -411,7 +434,7 @@ export default function SettingsForm({
 }: {
   initialTab?: string;
 }) {
-  const r = useResource<Settings>("/api/settings");
+  const r = useResource<SettingsResponse>("/api/settings");
   return r.data ? (
     <Form initial={r.data} initialTab={initialTab} />
   ) : (

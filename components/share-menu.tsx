@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Copy, ExternalLink, Share2, Check } from "lucide-react";
+import { Copy, ExternalLink, Share2, Check, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "./workspace-context";
 import Modal from "./shared/modal";
@@ -26,13 +26,12 @@ export default function ShareMenu({ compact = false }: { compact?: boolean }) {
       </button>
       {open && (
         <Modal
-          title="Seu cardápio, pertinho do cliente"
+          title="Compartilhar cardápio"
           onClose={() => setOpen(false)}
         >
           <div className="stack">
             <p>
-              Copie o link e envie nas suas conversas, ou coloque na descrição
-              do seu perfil.
+              Envie o link pelo WhatsApp ou copie para divulgar onde quiser.
             </p>
             <label className="share-link-field">
               Link do seu cardápio
@@ -56,6 +55,15 @@ export default function ShareMenu({ compact = false }: { compact?: boolean }) {
                 {copied ? <Check size={17} /> : <Copy size={17} />}{" "}
                 {copied ? "Link copiado" : "Copiar link"}
               </button>
+              <a
+                className="outline-btn"
+                href={"https://wa.me/?text=" + encodeURIComponent("Confira nosso cardápio: " + url)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle size={16} aria-hidden="true" />
+                Enviar pelo WhatsApp
+              </a>
               <a
                 className="outline-btn"
                 href={url}

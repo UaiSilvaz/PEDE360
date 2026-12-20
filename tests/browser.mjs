@@ -7,7 +7,10 @@ const base = process.env.APP_URL || "http://localhost:3000";
 const slug = "browser-" + randomBytes(5).toString("hex");
 const password = randomBytes(24).toString("hex");
 const db = new PrismaClient();
-const browser = await chromium.launch({ channel: "msedge", headless: true });
+const browser = await chromium.launch({
+  channel: process.env.PEDE360_BROWSER_CHANNEL || "msedge",
+  headless: true,
+});
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
 });
@@ -43,10 +46,10 @@ try {
   await page.waitForURL(base + "/configuracoes/integracoes/whatsapp");
   await page.goto(base + "/painel");
   await page
-    .getByRole("heading", { name: "Seu negócio, mais leve." })
+    .getByRole("heading", { name: "Início", exact: true })
     .waitFor();
   await mkdir(".local/screenshots", { recursive: true });
-  await page.getByText("Monte seu cardápio", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "Cadastrar produtos", exact: true }).waitFor();
   await page.waitForFunction(() => !document.querySelector(".skeleton-stack"));
   await page.screenshot({
     path: ".local/screenshots/home-desktop.png",
@@ -87,9 +90,9 @@ try {
       .getAttribute("href"),
     "https://wa.me/5511999999999",
   );
-  assert.equal(
-    await page.locator(".advanced-settings").getAttribute("open"),
-    null,
+  assert(
+    await page.locator(".advanced-settings").evaluate((details) => details.open),
+    "a conexão oficial fica visível enquanto a loja estiver desconectada",
   );
   await page.screenshot({
     path: ".local/screenshots/whatsapp-desktop.png",
@@ -110,6 +113,17 @@ try {
     path: ".local/screenshots/settings-desktop.png",
     fullPage: true,
   });
+  await page.goto(base + "/configuracoes?section=confirmacao");
+  const trackingToggle = page.getByLabel("Permitir que o cliente acompanhe o pedido");
+  assert(!(await trackingToggle.isChecked()), "rastreamento deve começar desativado");
+  assert(await page.getByLabel("Mostrar confirmação em tela cheia").isChecked());
+  assert(await page.getByLabel("Tocar som quando o pedido for recebido").isChecked());
+  await trackingToggle.check();
+  await page.getByLabel("Fundo da confirmação").fill("#fff8ec");
+  await page.getByLabel("Cor do símbolo e do botão").fill("#005ca0");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await page.getByText("Configurações salvas.", { exact: true }).waitFor();
+
   await page.goto(base + "/cardapio");
   await page
     .getByRole("button", { name: "Nova categoria", exact: true })
@@ -142,8 +156,23 @@ try {
     isMobile: true,
   });
   const shop = await publicContext.newPage();
+  await shop.addInitScript(() => {
+    if (!window.AudioContext) return;
+    const create = AudioContext.prototype.createOscillator;
+    AudioContext.prototype.createOscillator = function () {
+      document.documentElement.dataset.confirmationTone = "played";
+      return create.call(this);
+    };
+  });
   shop.on("pageerror", (e) => errors.push(e.message));
   await shop.goto(base + "/loja/" + slug);
+  for (const width of [320, 360, 390, 430]) {
+    await shop.setViewportSize({ width, height: 844 });
+    assert(await shop.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ), `cardápio tem rolagem horizontal em ${width}px`);
+  }
+  await shop.setViewportSize({ width: 390, height: 844 });
   await page
     .getByRole("button", { name: "Pausar pedidos da loja" })
     .first()
@@ -177,10 +206,13 @@ try {
   await shop
     .getByRole("button", { name: "Continuar para identificação" })
     .click();
+  await shop.getByRole("button", { name: "Continuar", exact: true }).click();
+  await shop.getByText("Informe seu nome com pelo menos 2 caracteres.").waitFor();
+  await shop.getByText("Informe seu telefone com DDD, como (17) 99999-9999.").waitFor();
   await shop.getByLabel("Nome", { exact: true }).fill("Cliente mobile");
   await shop
     .getByLabel("Telefone / WhatsApp", { exact: true })
-    .fill("5511988887777");
+    .fill("(11) 98888-7777");
   await shop.getByRole("button", { name: "Continuar", exact: true }).click();
   await shop.getByRole("button", { name: "Continuar", exact: true }).click();
   await shop
@@ -194,7 +226,24 @@ try {
   await shop
     .getByRole("button", { name: "Confirmar pedido", exact: true })
     .click();
-  await shop.getByText("Pedido recebido", { exact: true }).waitFor();
+  const receipt = shop.getByRole("dialog", { name: "Pedido recebido" });
+  await receipt.waitFor();
+  await shop.waitForFunction(() => document.documentElement.dataset.confirmationTone === "played");
+  assert(await receipt.evaluate((dialog) => dialog.classList.contains("receipt-fullscreen")));
+  assert.equal(await receipt.evaluate((dialog) => getComputedStyle(dialog).backgroundColor), "rgb(255, 248, 236)");
+  const trackingHref = await receipt.getByRole("link", { name: "Acompanhar pedido" }).getAttribute("href");
+  assert(trackingHref?.startsWith("/acompanhar/"));
+  const tracking = await publicContext.newPage();
+  tracking.on("pageerror", (e) => errors.push(e.message));
+  await tracking.goto(base + trackingHref);
+  await tracking.getByRole("status").filter({ hasText: "Recebido pela loja" }).waitFor();
+  assert.equal(await tracking.getByText("Cliente mobile", { exact: true }).count(), 0);
+  for (const width of [320, 360, 390, 430]) {
+    await tracking.setViewportSize({ width, height: 844 });
+    assert(await tracking.evaluate(() =>
+      document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ), `rastreamento tem rolagem horizontal em ${width}px`);
+  }
   assert(
     await shop
       .getByRole("link", { name: "Enviar pedido pelo WhatsApp" })
@@ -208,6 +257,7 @@ try {
     .getByText("Confirmado", { exact: true })
     .first()
     .waitFor();
+  await tracking.getByRole("status").filter({ hasText: "Confirmado" }).waitFor({ timeout: 25000 });
   await page.screenshot({
     path: ".local/screenshots/order-desktop.png",
     fullPage: true,
@@ -232,7 +282,10 @@ try {
       () => !document.querySelector(".skeleton-stack"),
     );
   }
-  await shop.getByRole("button", { name: "Concluir", exact: true }).click();
+  await receipt.getByRole("button", { name: "Voltar ao cardápio", exact: true }).click();
+  await receipt.waitFor({ state: "hidden" });
+  assert.equal(await shop.getByRole("button", { name: /Ver pedido/ }).count(), 0);
+  await tracking.close();
   await shop.screenshot({
     path: ".local/screenshots/store-mobile.png",
     fullPage: true,
@@ -273,7 +326,7 @@ try {
   await page.getByRole("button", { name: "Abrir menu", exact: true }).click();
   await page.getByRole("link", { name: "Início", exact: true }).click();
   await page
-    .getByRole("heading", { name: "Seu negócio, mais leve." })
+    .getByRole("heading", { name: "Início", exact: true })
     .waitFor();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole("button", { name: "Alternar tema" }).click();

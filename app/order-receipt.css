@@ -1,0 +1,209 @@
+.modal.receipt-dialog,
+.custom-menu .modal.receipt-dialog,
+.receipt-settings-preview {
+  background: var(--receipt-bg);
+  color: var(--receipt-text);
+}
+.modal.receipt-dialog {
+  box-sizing: border-box;
+  width: min(100% - 24px, 500px);
+  padding: clamp(16px, 5vw, 32px);
+}
+.modal.receipt-fullscreen,
+.custom-menu .modal.receipt-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.receipt-dialog .drawer-head {
+  margin: 0 auto 22px;
+  max-width: 480px;
+  gap: 16px;
+}
+.receipt-dialog .drawer-head h2,
+.receipt-dialog .drawer-head button {
+  color: var(--receipt-text);
+}
+.receipt-dialog .drawer-head button {
+  min-width: 44px;
+  min-height: 44px;
+  background: transparent;
+}
+.receipt-fullscreen .receipt-content {
+  margin-top: clamp(12px, 6vh, 70px);
+}
+.receipt-content {
+  width: min(100%, 440px);
+  margin-inline: auto;
+  display: grid;
+  gap: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.receipt-summary {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+.receipt-success-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 2px solid var(--receipt-accent);
+  border-radius: 50%;
+  color: var(--receipt-accent);
+}
+.receipt-order-number {
+  font-size: clamp(1.5rem, 5vw, 2.15rem);
+  font-weight: 750;
+}
+.receipt-summary p,
+.receipt-payment,
+.receipt-total {
+  margin: 0;
+}
+.receipt-total {
+  border-block: 1px solid var(--receipt-accent);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 4px;
+  text-align: left;
+}
+.receipt-total dd {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 750;
+}
+.receipt-actions {
+  display: grid;
+  gap: 8px;
+}
+.receipt-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  border: 1px solid var(--receipt-accent);
+  border-radius: 12px;
+  padding: 10px 14px;
+  background: var(--receipt-bg);
+  color: var(--receipt-text);
+  font: inherit;
+  font-weight: 650;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.receipt-button svg {
+  flex: none;
+}
+.receipt-primary {
+  background: var(--receipt-accent);
+  color: var(--receipt-accent-text);
+}
+.receipt-dialog .receipt-button:focus-visible {
+  outline: 2px solid var(--receipt-text);
+  outline-offset: 3px;
+}
+.receipt-settings-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--receipt-accent);
+  border-radius: 12px;
+}
+.receipt-settings-preview .receipt-success-mark {
+  width: 50px;
+  height: 50px;
+}
+.receipt-settings-preview .receipt-success-mark svg {
+  width: 26px;
+}
+.order-tracking-page {
+  min-height: 100vh;
+  padding: max(22px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(22px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: #eff6f1;
+  color: #14221a;
+}
+.order-tracking-card {
+  max-width: 540px;
+  margin: 0 auto;
+  padding: clamp(14px, 5vw, 30px);
+  border: 1px solid #b8cfc0;
+  border-radius: 16px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+.order-tracking-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.order-tracking-heading h1 {
+  margin: 0;
+  font-size: clamp(1.25rem, 5vw, 1.65rem);
+}
+.order-tracking-heading svg {
+  color: #156436;
+  flex: none;
+}
+.order-tracking-identifier,
+.order-tracking-note {
+  margin: 12px 0;
+}
+.order-current-status {
+  padding: 14px;
+  background: #e2f2e8;
+  color: #124b2d;
+  border-radius: 10px;
+  display: grid;
+  gap: 4px;
+}
+.order-current-status strong {
+  font-size: 1.125rem;
+}
+.order-tracking-card h2 {
+  margin-top: 20px;
+  font-size: 1.125rem;
+}
+.order-status-history {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+.order-status-history li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 14px;
+  padding: 10px 0;
+  border-bottom: 1px solid #cee0d4;
+}
+.order-status-history time {
+  color: #435c4b;
+}
+.order-tracking-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  color: #124b2d;
+  text-decoration: underline;
+}

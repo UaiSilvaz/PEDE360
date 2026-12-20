@@ -4,6 +4,7 @@ import "./saas.css";
 import "./friendly.css";
 import "./pede360.css";
 import "./menu-customization.css";
+import "./order-receipt.css";
 import { Toaster } from "sonner";
 
 export const metadata: Metadata = {

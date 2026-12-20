@@ -16,7 +16,7 @@
 .custom-menu .store-cover {
   background: linear-gradient(
     135deg,
-    color-mix(in srgb, var(--menu-cover) 65%, #000),
+    var(--menu-cover-shade),
     var(--menu-cover)
   );
 }
@@ -404,4 +404,58 @@ html[data-theme="dark"] .custom-menu .floating-cart,
 html[data-theme="dark"] .custom-menu .primary-btn:hover {
   background: var(--menu-action-bg);
   color: var(--menu-action-text);
+}
+
+.custom-menu[data-menu-layout="photos"] .store-product-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 158px), 1fr));
+  gap: 12px;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.custom-menu[data-menu-layout="photos"] .store-product-list article {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--menu-card-radius);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.custom-menu[data-menu-layout="photos"] .product-photo {
+  grid-row: 1;
+  width: 100%;
+  height: auto;
+  min-height: 88px;
+  aspect-ratio: 4 / 3;
+}
+.custom-menu[data-menu-layout="photos"] .product-photo > img,
+.custom-menu[data-menu-layout="photos"] .product-photo > .image-placeholder {
+  position: absolute;
+  inset: 0;
+}
+.custom-menu .store-product-list h3,
+.custom-menu .store-product-list p {
+  overflow-wrap: anywhere;
+}
+.custom-menu .store-meta .open-pill,
+.custom-menu .checkout-steps .active {
+  color: var(--text);
+}
+
+.custom-menu .product-photo > .product-add-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: auto;
+  height: auto;
+  min-height: 28px;
+  padding: 3px 6px;
+  border-radius: var(--menu-button-radius);
+  font-size: 0.6875rem;
+  font-style: normal;
+  font-weight: var(--menu-button-weight);
 }

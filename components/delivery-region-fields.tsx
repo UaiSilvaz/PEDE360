@@ -1,6 +1,11 @@
 "use client";
+import { useSyncExternalStore } from "react";
 import states from "@/lib/geography/states.json";
 import { useResource } from "./shared/resource";
+const subscribe = () => () => {};
+const clientReady = () => true;
+const serverReady = () => false;
+
 type City = { id: string; name: string; state: string };
 export default function DeliveryRegionFields({
   state,
@@ -13,6 +18,8 @@ export default function DeliveryRegionFields({
   required?: boolean;
   onChange: (state: string, cityId: string) => void;
 }) {
+  // A selection made in the server-rendered form can be lost before React starts.
+  const ready = useSyncExternalStore(subscribe, clientReady, serverReady);
   const cities = useResource<City[]>(
     state ? "/api/geography?state=" + state : null,
   );
@@ -24,6 +31,7 @@ export default function DeliveryRegionFields({
           aria-label="Estado atendido"
           required={required}
           value={state}
+          disabled={!ready}
           onChange={(event) => onChange(event.target.value, "")}
         >
           <option value="">Selecione o estado</option>
