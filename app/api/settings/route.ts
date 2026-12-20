@@ -75,6 +75,8 @@ export const PUT = endpoint(async (request) => {
     }
   } else if (input.deliveryState === "" || input.deliveryCityId === "")
     region = { deliveryState: null, deliveryCityId: null, deliveryCity: null };
+  const icon = input.appearance?.iconAsset;
+  if (icon) await ownedImage(user.merchantId, icon.imageKey, icon.imageUrl);
   const background = input.appearance?.backgroundAsset;
   if (background) await ownedImage(user.merchantId, background.imageKey, background.imageUrl);
   await ownedImage(user.merchantId, input.logoKey, input.logoUrl);
@@ -103,6 +105,7 @@ export const PUT = endpoint(async (request) => {
   if (result.deliveryCityId)
     after(() => prepareDirectory(result.deliveryCityId!));
   for (const [oldKey, newKey] of [
+    [resolveAppearance(user.merchant.appearance).iconAsset?.imageKey, icon?.imageKey],
     [resolveAppearance(user.merchant.appearance).backgroundAsset?.imageKey, background?.imageKey],
     [user.merchant.logoKey, input.logoKey],
     [user.merchant.coverKey, input.coverKey],

@@ -533,8 +533,10 @@ export default function Storefront({
   store,
   admin = false,
   conversationId,
+  preview = false,
 }: {
   store: Store;
+  preview?: boolean;
   admin?: boolean;
   conversationId?: string;
 }) {
@@ -587,8 +589,9 @@ export default function Storefront({
   }
   return (
     <div
-      className={admin ? "pos-store" : "storefront custom-menu"}
+      className={admin ? "pos-store" : preview ? "storefront custom-menu studio-menu menu-preview" : "storefront custom-menu"}
       {...(!admin && menuAttributes(menuAppearance))}
+      data-placement={admin ? undefined : menuAppearance.cartPlacement}
       style={admin ? undefined : menuStyle(menuAppearance)}
     >
       {!admin && (
@@ -778,6 +781,11 @@ export default function Storefront({
             </button>
           ))}
         </nav>
+      )}
+      {preview && (
+        <div className={dock ? "floating-cart above-dock" : "floating-cart"}>
+          <ShoppingBag size={18} /> {menuAppearance.cartLabel || "Ver pedido"} <strong>{money(store.products[0]?.price ?? 0)}</strong>
+        </div>
       )}
       {count > 0 && (
         <button

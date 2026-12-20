@@ -46,6 +46,7 @@ export async function removeUnusedImage(
       where: {
         id: merchantId,
         OR: [{ logoKey: key }, { coverKey: key }, { imageKey: key },
+          { appearance: { path: ["iconAsset", "imageKey"], equals: key } },
           { appearance: { path: ["backgroundAsset", "imageKey"], equals: key } }],
       },
     }),

@@ -1,20 +1,17 @@
 "use client";
+import { useState } from "react";
+import { ArrowLeft, Bold, Check, Croissant, IceCreamCone, ImageIcon, Italic, LayoutPanelTop, LayoutTemplate,
+  Layers, MousePointer2, Palette, RotateCcw, ScanLine, Shirt, ShoppingBag, Store, Type, Utensils, X, Beef, Coffee,
+  ShoppingBasket, Pizza, Flower2, Sandwich } from "lucide-react";
 import MenuDetailControls, { type BackgroundProps } from "./menu-detail-controls";
-import { MenuBackground, menuAttributes } from "./menu-surface";
-import {
-  Bold,
-  Italic,
-  RotateCcw,
-  Palette,
-  Type,
-  MousePointer2,
-} from "lucide-react";
-import {
-  defaultAppearance,
-  contrastRatio,
-  menuStyle,
-  type MenuAppearance,
-} from "@/lib/menu-appearance";
+import MenuPreview, { type PreviewInfo, type PreviewMode } from "./menu-preview";
+import { defaultAppearance, contrastRatio, type MenuAppearance } from "@/lib/menu-appearance";
+
+const tabs = [
+  ["Modelos", LayoutTemplate], ["Layout", LayoutPanelTop], ["Navegação", ShoppingBag],
+  ["Cores", Palette], ["Texto", Type], ["Imagens", ImageIcon], ["Cartões", MousePointer2],
+  ["Produto", ScanLine], ["Janelas", Layers],
+] as const;
 const presets: { name: string; style: Partial<MenuAppearance>; colors: Partial<MenuAppearance> }[] = [
   {
     name: "PEDE360",
@@ -100,33 +97,60 @@ const colors: [
     | "textColor"
     | "buttonColor"
     | "buttonTextColor"
-    | "coverColor"
+    | "coverColor" | "priceColor" | "mutedTextColor" | "borderColor" | "backgroundSecondaryColor"
   >,
   string,
 ][] = [
   ["backgroundColor", "Cor do fundo"],
   ["surfaceColor", "Cor dos cartões"],
   ["textColor", "Cor do texto"],
+  ["mutedTextColor", "Texto secundário"],
+  ["borderColor", "Bordas"],
+  ["priceColor", "Preços"],
+  ["backgroundSecondaryColor", "Segunda cor do fundo"],
   ["buttonColor", "Cor dos botões"],
   ["buttonTextColor", "Texto dos botões"],
   ["coverColor", "Cor da capa"],
 ];
-export default function MenuAppearanceEditor({
-  value,
-  onChange,
-  name,
-  description,
-  logoUrl,
-  coverUrl,
-  ...background
-}: BackgroundProps & {
+
+const models: { id: string; name: string; description: string; icon: typeof Store;
+  palette: string; style: Partial<MenuAppearance> }[] = [
+  { id: "general", name: "Loja geral", description: "Lista versátil para qualquer catálogo.", icon: Store, palette: "PEDE360", style: {} },
+  { id: "restaurant", name: "Restaurante", description: "Capa lateral, pratos em lista e atalhos no rodapé.", icon: Utensils, palette: "Brasa", style: { headerLayout: "side", cartPlacement: "dock" } },
+  { id: "ice-cream", name: "Sorveteria e açaí", description: "Categorias em cartões, vitrine de sabores e barra com ícones.", icon: IceCreamCone, palette: "Sorveteria", style: { categoryLayout: "tiles", titleFont: "manrope" } },
+  { id: "fashion", name: "Loja de roupas", description: "Galeria, abas de coleção e carrinho no topo.", icon: Shirt, palette: "Noturno", style: { layout: "gallery", categoryLayout: "tabs", cartPlacement: "top" } },
+  { id: "butcher", name: "Açougue", description: "Cabeçalho baixo e lista de cortes com adição rápida.", icon: Beef, palette: "Açougue", style: { layout: "list", productAction: "icon", quickAdd: true } },
+  { id: "bakery", name: "Padaria e confeitaria", description: "Capa lateral, títulos serifados e vitrine em grade.", icon: Croissant, palette: "Cafeteria", style: { layout: "photos", headerLayout: "side", titleFont: "classic" } },
+  { id: "market", name: "Mercado e conveniência", description: "Lista compacta com busca fixa e atalhos.", icon: ShoppingBasket, palette: "PEDE360", style: { layout: "compact", stickyFilters: true, quickAdd: true, cartPlacement: "dock" } },
+  { id: "cafe", name: "Cafeteria", description: "Lista compacta com tipografia clássica.", icon: Coffee, palette: "Cafeteria", style: {} },
+  { id: "pizza", name: "Pizzaria", description: "Fotos grandes e espaço para escolher sabores.", icon: Pizza, palette: "Brasa", style: { layout: "gallery", productAction: "full", headerAlign: "center" } },
+  { id: "burger", name: "Hamburgueria", description: "Grade escura com destaques e atalhos.", icon: Sandwich, palette: "Noturno", style: { cartPlacement: "dock", buttonRadius: 30 } },
+  { id: "flowers", name: "Floricultura", description: "Fotos em grade sobre um degradê suave.", icon: Flower2, palette: "Açaí", style: { backgroundStyle: "gradient", titleFont: "classic", headerAlign: "center" } },
+];
+
+type Props = PreviewInfo & BackgroundProps & {
+  disabled: boolean;
+  onBack: () => void;
   value: MenuAppearance;
   onChange: (value: MenuAppearance) => void;
-  name: string;
-  description?: string;
-  logoUrl?: string | null;
-  coverUrl?: string | null;
-}) {
+};
+
+export default function MenuAppearanceEditor(props: Props) {
+  const { value, onChange, onBack, disabled } = props;
+  const [section, setSection] = useState<string>("Modelos");
+  const [mode, setMode] = useState<PreviewMode>("Cardápio");
+  function choose(tab: string) {
+    setSection(tab);
+    setMode(tab === "Produto" ? "Produto" : tab === "Janelas" ? "Carrinho" : "Cardápio");
+  }
+  function apply(model?: typeof models[number]) {
+    const theme = presets.find((item) => item.name === model?.palette);
+    onChange({
+      ...defaultAppearance, ...theme?.style, ...theme?.colors, ...model?.style,
+      segment: model?.id ?? "general", receipt: value.receipt,
+      backgroundAsset: value.backgroundAsset, iconAsset: value.iconAsset,
+    });
+  }
   function field<K extends keyof MenuAppearance>(
     key: K,
     next: MenuAppearance[K],
@@ -141,23 +165,50 @@ export default function MenuAppearanceEditor({
     value.buttonStyle === "outline" ? value.buttonColor : value.buttonTextColor,
     value.buttonStyle === "outline" ? value.surfaceColor : value.buttonColor,
   );
+
   return (
     <section className="menu-appearance-editor">
-      <div className="appearance-heading">
+      <header className="appearance-heading">
         <div>
-          <h3>Personalizar meu cardápio</h3>
-          <p>Ajuste as cores e o estilo. Veja o resultado antes de salvar.</p>
+          <button className="studio-back" type="button" onClick={onBack}><ArrowLeft size={14} /> Configurações</button>
+          <h2>Personalizar meu cardápio</h2>
         </div>
-        <button
-          type="button"
-          className="outline-btn"
-          onClick={() => onChange({ ...defaultAppearance, receipt: value.receipt })}
-        >
+        <button type="button" className="outline-btn" onClick={() => apply()}>
           <RotateCcw size={15} /> Restaurar padrão
         </button>
-      </div>
-      <div className="appearance-layout">
-        <div className="appearance-controls">
+        <button className="primary-btn" disabled={disabled}>Salvar alterações</button>
+      </header>
+      <div className="studio-layout" data-open={!!section}>
+        <nav className="studio-tabs" aria-label="Personalização">
+          {tabs.map(([label, Icon]) => (
+            <button key={label} type="button" aria-pressed={section === label}
+              onClick={() => choose(label)}><Icon size={20} />{label}</button>
+          ))}
+        </nav>
+        {section && (
+          <div className="studio-panel">
+            <div className="studio-panel-head">
+              <strong>{section}</strong>
+              <button type="button" onClick={() => setSection("")} aria-label="Fechar painel"><X size={16} /></button>
+            </div>
+            <div className="appearance-controls" key={section}>
+              {section === "Modelos" && (
+                <fieldset>
+                  <legend>Modelos por tipo de comércio</legend>
+                  <p className="appearance-hint">O modelo aplica layout, cores e fontes. Depois, você pode ajustar cada detalhe e salvar.</p>
+                  {models.map((model) => {
+                    const active = (value.segment ?? "general") === model.id;
+                    const Icon = model.icon;
+                    return <button key={model.id} type="button" className="studio-model"
+                      aria-pressed={active} onClick={() => apply(model)}>
+                      <Icon size={20} />
+                      <span><strong>{model.name}</strong><small>{model.description}</small></span>
+                      {active && <Check size={15} />}
+                    </button>;
+                  })}
+                </fieldset>
+              )}
+              {section === "Cores" && (
           <fieldset>
             <legend>
               <Palette size={18} /> Cores da sua marca
@@ -171,7 +222,7 @@ export default function MenuAppearanceEditor({
                   type="button"
                   key={preset.name}
                   aria-label={`Aplicar tema ${preset.name}`}
-                  onClick={() => onChange({ ...defaultAppearance, ...preset.colors, ...preset.style, receipt: value.receipt, backgroundAsset: value.backgroundAsset })}
+                  onClick={() => onChange({ ...value, ...preset.colors, priceColor: undefined, mutedTextColor: undefined, borderColor: undefined })}
                 >
                   <span className="preset-swatches" aria-hidden="true">
                     {[
@@ -186,6 +237,10 @@ export default function MenuAppearanceEditor({
                 </button>
               ))}
             </div>
+            <div className="studio-finishes">
+              {([["Sólido", 100, 0], ["Vidro", 82, 14], ["Transparente", 45, 0]] as const).map(([label, opacity, blur]) =>
+                <button type="button" key={label} onClick={() => onChange({ ...value, surfaceOpacity: opacity, surfaceBlur: blur })}>{label}</button>)}
+            </div>
             <div className="appearance-color-grid">
               {colors.map(([key, label]) => (
                 <label key={key}>
@@ -194,10 +249,10 @@ export default function MenuAppearanceEditor({
                     <input
                       type="color"
                       aria-label={label}
-                      value={value[key]}
+                      value={value[key] ?? value.textColor}
                       onChange={(event) => field(key, event.target.value)}
                     />
-                    <code>{value[key].toUpperCase()}</code>
+                    <code>{(value[key] ?? value.textColor).toUpperCase()}</code>
                   </span>
                 </label>
               ))}
@@ -209,6 +264,8 @@ export default function MenuAppearanceEditor({
               </p>
             )}
           </fieldset>
+              )}
+              {section === "Texto" && (
           <fieldset>
             <legend>
               <Type size={18} /> Textos e fontes
@@ -273,23 +330,13 @@ export default function MenuAppearanceEditor({
               </label>
             </div>
           </fieldset>
+              )}
+              {section === "Cartões" && (
           <fieldset>
             <legend>
-              <MousePointer2 size={18} /> Layout e botões
+              <MousePointer2 size={18} /> Botões e cartões
             </legend>
             <div className="appearance-form-grid">
-              <label>
-                Como mostrar os produtos
-                <select
-                  value={value.layout}
-                  onChange={(e) => field("layout", e.target.value as MenuAppearance["layout"])}
-                >
-                  <option value="list">Lista com nome e preço em destaque</option>
-                  <option value="photos">Grade com fotos em destaque</option>
-                  <option value="gallery">Galeria panorâmica</option>
-                  <option value="compact">Lista compacta sem fotos</option>
-                </select>
-              </label>
               <label>
                 Estilo dos botões
                 <select
@@ -331,98 +378,12 @@ export default function MenuAppearanceEditor({
               </label>
             </div>
           </fieldset>
-          <MenuDetailControls value={value} onChange={onChange} {...background} />
-        </div>
-        <aside className="appearance-preview">
-          <div className="appearance-preview-label">
-            <span>PRÉVIA AO VIVO</span>
-            <small>Suas alterações aparecem aqui.</small>
-          </div>
-          <div
-            className="storefront custom-menu menu-preview"
-            {...menuAttributes(value)}
-            style={menuStyle(value)}
-            aria-label="Prévia do cardápio"
-          >
-            <MenuBackground value={value} backgroundUrl={background.backgroundUrl} />
-            <div className="store-cover">
-              {coverUrl && <img src={coverUrl} alt="Capa da sua loja" />}
-            </div>
-            <div className="store-profile">
-              <div className="store-logo">
-                {logoUrl ? (
-                  <img src={logoUrl} alt="Logo da sua loja" />
-                ) : (
-                  <img src="/brand/PEDE360.png" alt="PEDE360" />
-                )}
-              </div>
-              <div>
-                <h1>{name || "Sua loja"}</h1>
-                <p>{description || "Seu sabor favorito, do seu jeito."}</p>
-                <div className="store-meta">
-                  <span className="open-pill">Aberto agora</span>
-                  <span>30–45 min</span>
-                </div>
-              </div>
-            </div>
-            <div className="menu-filters">
-            <div className="store-search">Buscar no cardápio</div>
-            <div className="store-cats">
-              <span className="menu-preview-category">Todos</span>
-              <span>Lanches</span>
-              <span>Bebidas</span>
-            </div>
-            </div>
-            <main className="store-products">
-              <section>
-                <h2>Escolhas da casa</h2>
-                <div className="store-product-list">
-                  <article>
-                    <div>
-                      <h3>Burger da casa</h3>
-                      <p>Hambúrguer artesanal, queijo e molho especial.</p>
-                      <strong>R$ 29,90</strong>
-                    </div>
-                    <div className="product-photo">
-                      <img src="/landing/burger.jpg" alt="Exemplo de produto" />
-                      <i className="product-add-label">+ <span>Adicionar</span></i>
-                    </div>
-                  </article>
-                  <article>
-                    <div>
-                      <h3>Pizza especial</h3>
-                      <p>Massa fina, queijo e manjericão fresco.</p>
-                      <strong>R$ 49,90</strong>
-                    </div>
-                    <div className="product-photo">
-                      <img src="/landing/pizza.jpg" alt="Exemplo de pizza" />
-                      <i className="product-add-label">+ <span>Adicionar</span></i>
-                    </div>
-                  </article>
-                </div>
-              </section>
-            </main>
-            <div className="menu-preview-action" aria-hidden="true">
-              <span>{value.cartLabel}</span>
-              <strong>R$ 29,90</strong>
+              )}
+              <MenuDetailControls {...props} section={section} />
             </div>
           </div>
-          <details className="product-window-preview">
-            <summary>Prévia da janela do produto</summary>
-            <div className="custom-menu" style={menuStyle(value)}>
-              <div className="modal product-window">
-                <h3>Burger da casa</h3>
-                <img className="product-detail-image" src="/landing/burger.jpg" alt="Exemplo de produto" />
-                <p>Hambúrguer artesanal, queijo e molho especial.</p>
-                <span className="primary-btn">Adicionar · R$ 29,90</span>
-              </div>
-            </div>
-          </details>
-          <small className="appearance-hint">
-            Produtos ilustrativos. As fotos e os produtos da sua loja serão
-            mantidos.
-          </small>
-        </aside>
+        )}
+        <MenuPreview value={value} info={props} mode={mode} onMode={setMode} />
       </div>
     </section>
   );

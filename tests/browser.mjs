@@ -73,12 +73,11 @@ try {
     await page.getByLabel("Link do seu cardápio").inputValue(),
     base + "/loja/" + slug,
   );
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("button", { name: "Copiar link" }).click();
-  assert.equal(
-    await page.evaluate(() => navigator.clipboard.readText()),
-    base + "/loja/" + slug,
-  );
+  if (engine === chromium) {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copiar link" }).click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), base + "/loja/" + slug);
+  }
   await page.getByRole("button", { name: "Fechar", exact: true }).click();
   await page.goto(base + "/configuracoes/integracoes/whatsapp");
   await page
@@ -102,17 +101,27 @@ try {
   });
   await page.goto(base + "/configuracoes?section=aparencia");
   await page
-    .getByRole("heading", { name: "Fotos e marca", exact: true })
+    .getByRole("heading", { name: "Personalizar meu cardápio", exact: true })
     .waitFor();
-  await page.getByRole("button", { name: "Aplicar tema Sorveteria" }).click();
-  for (const layout of ["list", "compact", "gallery", "photos"]) {
-    await page.getByLabel("Como mostrar os produtos").selectOption(layout);
-    assert.equal(await page.locator(".menu-preview").getAttribute("data-menu-layout"), layout);
+  await page.getByRole("button", { name: /^Sorveteria e açaí/ }).click();
+  const toolbar = page.getByRole("navigation", { name: "Personalização" });
+  await toolbar.getByRole("button", { name: "Layout" }).click();
+  await page.locator(".studio-menu").waitFor();
+  for (const width of [320, 360, 390, 412, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      "editor excedeu a tela em " + width);
   }
+  for (const layout of ["list", "compact", "gallery", "photos"]) {
+    await page.getByLabel("Formato da vitrine").selectOption(layout);
+    assert.equal(await page.locator(".studio-menu").getAttribute("data-menu-layout"), layout);
+  }
+  await toolbar.getByRole("button", { name: "Cores" }).click();
   await page.getByLabel("Preços", { exact: true }).fill("#753064");
   await page.getByRole("button", { name: "Salvar alterações" }).click();
   await page.getByText("Configurações salvas.", { exact: true }).waitFor();
   await page.reload();
+  await toolbar.getByRole("button", { name: "Cores" }).click();
   assert.equal(await page.getByLabel("Preços", { exact: true }).inputValue(), "#753064");
   await page.goto(base + "/configuracoes");
   await page

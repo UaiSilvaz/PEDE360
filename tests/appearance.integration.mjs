@@ -50,16 +50,20 @@ try {
   await page
     .getByRole("heading", { name: "Personalizar meu card\u00e1pio" })
     .waitFor();
+  const tabs = page.getByRole("navigation", { name: "Personalização" });
+  await tabs.getByRole("button", { name: "Cores" }).click();
   await page
     .getByRole("button", { name: "Aplicar tema A\u00e7a\u00ed" })
     .click();
   await page.getByLabel("Cor do fundo", { exact: true }).fill("#f0eaff");
   await page.getByLabel("Cor dos bot\u00f5es", { exact: true }).fill("#663399");
+  await tabs.getByRole("button", { name: "Texto" }).click();
   await page.getByLabel("Fonte do card\u00e1pio").selectOption("classic");
   await page.getByLabel("Tamanho do texto").selectOption("18");
   await page.getByLabel("T\u00edtulos em negrito").uncheck();
   await page.getByLabel("Descri\u00e7\u00f5es em negrito").check();
   await page.getByLabel("Descri\u00e7\u00f5es em it\u00e1lico").check();
+  await tabs.getByRole("button", { name: "Cartões" }).click();
   await page.getByLabel("Formato dos bot\u00f5es").selectOption("30");
   await page.getByLabel("Formato dos cart\u00f5es").selectOption("24");
   assert.equal(
@@ -79,6 +83,7 @@ try {
     .getByText("Configura\u00e7\u00f5es salvas.", { exact: true })
     .waitFor();
   await page.reload();
+  await tabs.getByRole("button", { name: "Cores" }).click();
   await page
     .getByRole("heading", { name: "Personalizar meu card\u00e1pio" })
     .waitFor();
@@ -86,6 +91,7 @@ try {
     await page.getByLabel("Cor do fundo", { exact: true }).inputValue(),
     "#f0eaff",
   );
+  await tabs.getByRole("button", { name: "Texto" }).click();
   assert(await page.getByLabel("Descri\u00e7\u00f5es em negrito").isChecked());
   const settings = (
     await (await page.request.get(base + "/api/settings")).json()
