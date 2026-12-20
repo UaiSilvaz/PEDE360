@@ -17,7 +17,10 @@ export async function GET(
             code: true,
             status: true,
             type: true,
-            merchant: { select: { name: true, slug: true, appearance: true } },
+            total: true,
+            paymentMethod: true,
+            items: { select: { name: true, quantity: true } },
+            merchant: { select: { name: true, slug: true, appearance: true, phone: true, logoUrl: true } },
             events: {
               orderBy: { createdAt: "asc" },
               select: { status: true, createdAt: true },
@@ -32,7 +35,13 @@ export async function GET(
       code: order.code,
       status: order.status,
       type: order.type,
-      store: { name: order.merchant.name, slug: order.merchant.slug },
+      total: order.total,
+      paymentMethod: order.paymentMethod,
+      items: order.items,
+      store: {
+        name: order.merchant.name, slug: order.merchant.slug,
+        phone: order.merchant.phone, logoUrl: order.merchant.logoUrl,
+      },
       events: order.events,
     });
   } catch (error) {

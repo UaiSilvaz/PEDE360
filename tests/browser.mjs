@@ -1,4 +1,4 @@
-import { chromium } from "@playwright/test";
+import { chromium, firefox, webkit } from "@playwright/test";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
@@ -7,8 +7,10 @@ const base = process.env.APP_URL || "http://localhost:3000";
 const slug = "browser-" + randomBytes(5).toString("hex");
 const password = randomBytes(24).toString("hex");
 const db = new PrismaClient();
-const browser = await chromium.launch({
-  channel: process.env.PEDE360_BROWSER_CHANNEL || "msedge",
+const channel = process.env.PEDE360_BROWSER_CHANNEL || "msedge";
+const engine = { webkit, firefox }[channel] ?? chromium;
+const browser = await engine.launch({
+  ...(engine === chromium && { channel }),
   headless: true,
 });
 const context = await browser.newContext({
@@ -102,6 +104,16 @@ try {
   await page
     .getByRole("heading", { name: "Fotos e marca", exact: true })
     .waitFor();
+  await page.getByRole("button", { name: "Aplicar tema Sorveteria" }).click();
+  for (const layout of ["list", "compact", "gallery", "photos"]) {
+    await page.getByLabel("Como mostrar os produtos").selectOption(layout);
+    assert.equal(await page.locator(".menu-preview").getAttribute("data-menu-layout"), layout);
+  }
+  await page.getByLabel("Preços", { exact: true }).fill("#753064");
+  await page.getByRole("button", { name: "Salvar alterações" }).click();
+  await page.getByText("Configurações salvas.", { exact: true }).waitFor();
+  await page.reload();
+  assert.equal(await page.getByLabel("Preços", { exact: true }).inputValue(), "#753064");
   await page.goto(base + "/configuracoes");
   await page
     .getByLabel("WhatsApp da loja", { exact: true })
@@ -153,7 +165,8 @@ try {
   });
   const publicContext = await browser.newContext({
     viewport: { width: 390, height: 844 },
-    isMobile: true,
+    isMobile: engine !== firefox,
+    hasTouch: true,
   });
   const shop = await publicContext.newPage();
   await shop.addInitScript(() => {
@@ -166,7 +179,15 @@ try {
   });
   shop.on("pageerror", (e) => errors.push(e.message));
   await shop.goto(base + "/loja/" + slug);
-  for (const width of [320, 360, 390, 430]) {
+  await shop.locator(".store-product-list strong").first().waitFor();
+  for (const colorScheme of ["dark", "light"]) {
+    await shop.emulateMedia({ colorScheme });
+    assert.equal(await shop.locator(".store-product-list strong").first().evaluate(
+      el => getComputedStyle(el).color), "rgb(117, 48, 100)");
+    assert.equal(await shop.locator(".custom-menu").evaluate(
+      el => getComputedStyle(el).backgroundColor), "rgb(255, 240, 249)");
+  }
+  for (const width of [320, 360, 375, 390, 412, 430]) {
     await shop.setViewportSize({ width, height: 844 });
     assert(await shop.evaluate(() =>
       document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -251,13 +272,20 @@ try {
   );
   await page.goto(base + "/pedidos");
   await page.getByText("Cliente mobile", { exact: true }).click();
-  await page.getByRole("button", { name: "Confirmado", exact: true }).click();
+  const controls = page.getByRole("group", { name: "Atualizar pedido" });
+  assert.equal(await controls.getByRole("button").count(), 3);
+  await controls.getByRole("button", { name: "Recebido", exact: true }).click();
   await page
     .getByRole("dialog")
     .getByText("Confirmado", { exact: true })
     .first()
     .waitFor();
   await tracking.getByRole("status").filter({ hasText: "Confirmado" }).waitFor({ timeout: 25000 });
+  const message = await page.getByRole("link", { name: "Enviar confirmação pelo WhatsApp" }).getAttribute("href");
+  assert.match(new URL(message).searchParams.get("text"), /PEDIDO ACEITO/);
+  await controls.getByRole("button", { name: "Em preparo" }).click();
+  await controls.getByRole("button", { name: "Pronto para retirada" }).click();
+  await tracking.getByRole("status").filter({ hasText: "Pronto para retirada" }).waitFor({ timeout: 25000 });
   await page.screenshot({
     path: ".local/screenshots/order-desktop.png",
     fullPage: true,

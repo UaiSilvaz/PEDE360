@@ -33,7 +33,7 @@ const tabs = [
   {
     id: "aparencia",
     name: "Fotos e marca",
-    hint: "Deixe com a sua cara",
+    hint: "Personalizar cardápio",
     Icon: Palette,
   },
   {
@@ -61,7 +61,7 @@ const descriptions: Record<string, string> = {
     "Marque as formas de pagamento aceitas na entrega ou retirada. A cobrança é feita por você.",
 };
 type Settings = z.output<typeof merchantSchema>;
-type SettingsResponse = Settings & { orderTrackingAvailable: boolean };
+type SettingsResponse = Settings & { orderTrackingAvailable: boolean; backgroundUrl?: string | null };
 function Form({
   initial,
   initialTab,
@@ -70,7 +70,7 @@ function Form({
   initialTab: string;
 }) {
   const { user, refresh } = useWorkspace();
-  const { orderTrackingAvailable, ...initialSettings } = initial;
+  const { orderTrackingAvailable, backgroundUrl, ...initialSettings } = initial;
   const [data, setData] = useState<Settings>({
     ...initialSettings,
     appearance: resolveAppearance(initial.appearance, initial.primaryColor),
@@ -317,6 +317,17 @@ function Form({
             description={data.description}
             logoUrl={data.logoUrl}
             coverUrl={data.coverUrl}
+            backgroundUrl={backgroundUrl}
+            onBusyChange={(busy) => setUploads((n) => n + (busy ? 1 : -1))}
+            onBackgroundChange={(image) => setData((current) => ({
+              ...current,
+              appearance: {
+                ...resolveAppearance(current.appearance, current.primaryColor),
+                backgroundStyle: image.imageKey ? "image" : "solid",
+                backgroundAsset: image.imageKey && image.imageUrl
+                  ? { imageKey: image.imageKey, imageUrl: image.imageUrl } : null,
+              },
+            }))}
           />
         )}
         {tab === "confirmacao" && (

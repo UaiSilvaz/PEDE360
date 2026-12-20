@@ -21,6 +21,7 @@ export type CatalogProduct = {
   imageUrl: string | null;
   imageKey?: string | null;
   active: boolean;
+  images?: { url: string }[];
   featured: boolean;
   categoryId: string | null;
   optionGroups: OptionGroup[];
@@ -46,6 +47,7 @@ export type Store = {
   address: string | null;
   logoUrl: string | null;
   coverUrl: string | null;
+  backgroundUrl?: string | null;
   estimatedTime: string;
   deliveryMinimum: string | null;
   pickupMinimum: string | null;
@@ -56,6 +58,8 @@ export type Store = {
   deliveryZones: { id: string; name: string; fee: string }[];
 };
 export type OrderReceipt = {
+  type: string;
+  paymentMethod: string;
   code: number;
   total: number | string;
   whatsappUrl?: string | null;
@@ -65,7 +69,10 @@ export type PublicOrderTracking = {
   code: number;
   status: string;
   type: string;
-  store: { name: string; slug: string };
+  store: { name: string; slug: string; phone: string | null; logoUrl: string | null };
+  total: string;
+  paymentMethod: string;
+  items: { name: string; quantity: number }[];
   events: { status: string; createdAt: string }[];
 };
 export type OrderView = {

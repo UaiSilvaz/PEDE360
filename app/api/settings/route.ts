@@ -1,3 +1,4 @@
+import { legacyBackground } from "@/lib/services/store";
 import { db } from "@/lib/db";
 import { endpoint, ok, json } from "@/lib/api";
 import { authorize } from "@/lib/security/auth";
@@ -10,7 +11,7 @@ import { after } from "next/server";
 import { deliveryRegion } from "@/lib/geography/catalog";
 import { prepareDirectory } from "@/lib/geography/directory";
 import { ApiError } from "@/lib/api";
-import { resolveOrderReceipt } from "@/lib/menu-appearance";
+import { resolveAppearance, resolveOrderReceipt } from "@/lib/menu-appearance";
 import { orderTrackingAvailable } from "@/lib/security/order-tracking";
 export const maxDuration = 300;
 export const PATCH = endpoint(async (request) => {
@@ -43,7 +44,7 @@ export const PATCH = endpoint(async (request) => {
 });
 export const GET = endpoint(async (request) => {
   const user = await authorize(request, "settings");
-  return ok({ ...user.merchant, orderTrackingAvailable: orderTrackingAvailable() });
+  return ok({ ...user.merchant, backgroundUrl: await legacyBackground(user.merchantId), orderTrackingAvailable: orderTrackingAvailable() });
 });
 export const PUT = endpoint(async (request) => {
   const user = await authorize(request, "settings");
@@ -74,6 +75,8 @@ export const PUT = endpoint(async (request) => {
     }
   } else if (input.deliveryState === "" || input.deliveryCityId === "")
     region = { deliveryState: null, deliveryCityId: null, deliveryCity: null };
+  const background = input.appearance?.backgroundAsset;
+  if (background) await ownedImage(user.merchantId, background.imageKey, background.imageUrl);
   await ownedImage(user.merchantId, input.logoKey, input.logoUrl);
   await ownedImage(user.merchantId, input.coverKey, input.coverUrl);
   await ownedImage(user.merchantId, input.imageKey, input.imageUrl);
@@ -85,7 +88,10 @@ export const PUT = endpoint(async (request) => {
         ...region,
         appearance: input.appearance
           ? {
+              ...(user.merchant.appearance && typeof user.merchant.appearance === "object"
+                && !Array.isArray(user.merchant.appearance) ? user.merchant.appearance : {}),
               ...input.appearance,
+              productLayout: input.appearance.layout === "photos" ? "grid" : input.appearance.layout,
               receipt: input.appearance.receipt ?? resolveOrderReceipt(user.merchant.appearance),
             }
           : undefined,
@@ -97,6 +103,7 @@ export const PUT = endpoint(async (request) => {
   if (result.deliveryCityId)
     after(() => prepareDirectory(result.deliveryCityId!));
   for (const [oldKey, newKey] of [
+    [resolveAppearance(user.merchant.appearance).backgroundAsset?.imageKey, background?.imageKey],
     [user.merchant.logoKey, input.logoKey],
     [user.merchant.coverKey, input.coverKey],
     [user.merchant.imageKey, input.imageKey],

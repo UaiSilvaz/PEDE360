@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { Check, ChevronRight, MessageCircle } from "lucide-react";
 import { money } from "@/lib/client";
-import type { OrderReceipt } from "@/lib/view-types";
+import { typeLabels, type OrderReceipt } from "@/lib/view-types";
 import {
   orderReceiptStyle,
   type OrderReceiptAppearance,
@@ -38,14 +38,15 @@ export default function OrderConfirmation({
       <div className="receipt-content">
         <div className="receipt-summary" role="status">
           <OrderSuccessMark />
-          <p className="receipt-order-number">Pedido #{receipt.code}</p>
-          <p><strong>{shopName}</strong> recebeu o seu pedido.</p>
+          <p className="receipt-order-number">Tudo certo!</p>
+          <p><strong>{shopName}</strong> recebeu seu pedido.</p>
         </div>
         <dl className="receipt-total">
-          <dt>Total do pedido</dt>
-          <dd>{money(receipt.total)}</dd>
+          <div><dt>Pedido</dt><dd>#{receipt.code}</dd></div>
+          <div><dt>Modalidade</dt><dd>{typeLabels[receipt.type]}</dd></div>
+          <div><dt>Pagamento escolhido</dt><dd>{receipt.paymentMethod}</dd></div>
+          <div><dt>Total do pedido</dt><dd>{money(receipt.total)}</dd></div>
         </dl>
-        <p className="receipt-payment">O pagamento segue a forma escolhida no pedido.</p>
         <div className="receipt-actions">
           {receipt.trackingUrl && (
             <Link href={receipt.trackingUrl} prefetch={false} className="receipt-button receipt-primary">

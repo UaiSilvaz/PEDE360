@@ -12,6 +12,7 @@ import Modal from "./shared/modal";
 import { normalizePhone } from "@/lib/phone";
 import { menuStyle, resolveAppearance, resolveOrderReceipt } from "@/lib/menu-appearance";
 import { prepareConfirmationSound } from "@/lib/confirmation-sound";
+import { menuAttributes, MenuBackground } from "./menu-surface";
 import OrderConfirmation from "./order-confirmation";
 import DeliveryAddressFields from "./delivery-address-fields";
 import { normalizePlace } from "@/lib/geography/text";
@@ -44,17 +45,29 @@ function ProductChoices({
   product: CatalogProduct;
   onAdd: (optionIds: string[], notes: string) => void;
 }) {
+  const photos = [...new Set([product.imageUrl, ...(product.images ?? []).map((image) => image.url)].filter((url): url is string => !!url))];
+  const [photo, setPhoto] = useState(0);
   const [ids, setIds] = useState<string[]>([]);
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   return (
     <div className="stack">
-      {product.imageUrl && (
+      {photos.length > 0 && (
         <img
           className="product-detail-image"
-          src={product.imageUrl}
+          src={photos[photo]}
           alt={product.name}
         />
+      )}
+      {photos.length > 1 && (
+        <div className="product-thumbnails">
+          {photos.map((url, index) => (
+            <button key={url} type="button" aria-pressed={photo === index}
+              aria-label={"Foto " + (index + 1)} onClick={() => setPhoto(index)}>
+              <img src={url} alt="" width={48} height={48} />
+            </button>
+          ))}
+        </div>
       )}
       <p>{product.description}</p>
       {product.optionGroups.map((g) => (
@@ -534,6 +547,9 @@ export default function Storefront({
   const [checkoutSubmitting, setCheckoutSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<OrderReceipt>();
   const menuAppearance = resolveAppearance(store.appearance, store.primaryColor);
+  const dock = !admin && menuAppearance.cartPlacement === "dock" && menuAppearance.dockShortcuts.length > 0;
+  const searchInput = useRef<HTMLInputElement>(null);
+  const filters = useRef<HTMLDivElement>(null);
   const list = store.products.filter(
     (p) =>
       (!category || p.categoryId === category) &&
@@ -572,11 +588,12 @@ export default function Storefront({
   return (
     <div
       className={admin ? "pos-store" : "storefront custom-menu"}
-      data-menu-layout={admin ? undefined : menuAppearance.layout}
+      {...(!admin && menuAttributes(menuAppearance))}
       style={admin ? undefined : menuStyle(menuAppearance)}
     >
       {!admin && (
         <>
+          <MenuBackground value={menuAppearance} backgroundUrl={store.backgroundUrl} />
           <div className="store-cover">
             {store.coverUrl && (
               <img src={store.coverUrl} alt={"Capa de " + store.name} />
@@ -620,9 +637,11 @@ export default function Storefront({
           )}
         </>
       )}
+      <div ref={filters} className={!admin && menuAppearance.stickyFilters ? "menu-filters sticky" : "menu-filters"}>
       <div className="store-search">
         <Search size={18} />
         <input
+          ref={searchInput}
           aria-label="Buscar no cardápio"
           placeholder="Encontre seu próximo favorito"
           value={query}
@@ -649,9 +668,10 @@ export default function Storefront({
           </button>
         ))}
       </div>
-      <main className="store-products">
-        {!category && !query && store.products.some((p) => p.featured) && (
-          <section>
+      </div>
+      <main className="store-products" data-featured={admin ? "top" : menuAppearance.featuredPosition}>
+        {(admin || menuAppearance.showFeatured) && !category && !query && store.products.some((p) => p.featured) && (
+          <section className="menu-featured">
             <h2>Escolhas da casa</h2>
             <div className="featured-scroll">
               {store.products
@@ -695,7 +715,10 @@ export default function Storefront({
             {list.map((p) => (
               <article key={p.id}>
                 <div>
-                  <h3>{p.name}</h3>
+                  <h3>
+                    <button className="menu-product-name" disabled={!admin && !store.isOpen}
+                      onClick={() => setSelected(p)}>{p.name}</button>
+                  </h3>
                   <p>{p.description}</p>
                   <strong>{money(p.price)}</strong>
                   {p.optionGroups.length > 0 && (
@@ -714,7 +737,10 @@ export default function Storefront({
                   aria-describedby={
                     !store.isOpen && !admin ? "store-closed-notice" : undefined
                   }
-                  onClick={() => setSelected(p)}
+                  onClick={() => {
+                    if (!admin && menuAppearance.quickAdd && p.optionGroups.length === 0) add(p, [], "");
+                    else setSelected(p);
+                  }}
                 >
                   {p.imageUrl ? (
                     <img src={p.imageUrl} alt={p.name} />
@@ -734,9 +760,28 @@ export default function Storefront({
           )}
         </section>
       </main>
+      {dock && (
+        <nav className="menu-dock" aria-label="Atalhos do cardápio">
+          {menuAppearance.dockShortcuts.map((key) => (
+            <button type="button" key={key} onClick={() => {
+              if (key === "home") {
+                setCategory("");
+                setQuery("");
+                window.scrollTo(0, 0);
+              } else {
+                filters.current?.scrollIntoView({ block: "start" });
+                if (key === "search") searchInput.current?.focus();
+                else filters.current?.querySelector("button")?.focus({ preventScroll: true });
+              }
+            }}>
+              {{ home: "Início", categories: "Categorias", search: "Buscar" }[key]}
+            </button>
+          ))}
+        </nav>
+      )}
       {count > 0 && (
         <button
-          className="floating-cart"
+          className={dock ? "floating-cart above-dock" : "floating-cart"}
           onClick={() => {
             setCheckout(false);
             setCartOpen(true);
@@ -746,11 +791,11 @@ export default function Storefront({
             <ShoppingBag size={18} />
             <b>{count} itens</b>
           </span>
-          <strong>{money(total)} · Ver pedido</strong>
+          <strong>{money(total)} · {admin ? "Ver pedido" : menuAppearance.cartLabel.trim() || "Ver pedido"}</strong>
         </button>
       )}
       {selected && (
-        <Modal title={selected.name} onClose={() => setSelected(undefined)}>
+        <Modal className="product-window" title={selected.name} onClose={() => setSelected(undefined)}>
           <ProductChoices
             product={selected}
             onAdd={(ids, notes) => add(selected, ids, notes)}

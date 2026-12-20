@@ -331,7 +331,10 @@ try {
       "cliente acompanha o andamento do pedido sem entrar no painel",
     );
     check(
-      Object.keys(tracking.data).sort().join(",") === "code,events,status,store,type" &&
+      Object.keys(tracking.data).sort().join(",") === "code,events,items,paymentMethod,status,store,total,type" &&
+        Object.keys(tracking.data.store).sort().join(",") === "logoUrl,name,phone,slug" &&
+        tracking.data.items.every((item) => Object.keys(item).sort().join(",") === "name,quantity") &&
+        Number(tracking.data.total) === Number(order.data.total) &&
         tracking.cacheControl === "private, no-store",
       "rastreamento limita os dados públicos e proíbe cache",
     );
@@ -503,6 +506,12 @@ try {
       concurrent[0].data.id === concurrent[1].data.id,
     "confirmações concorrentes criam um único pedido",
   );
+  for (const status of ["CONFIRMED", "PREPARING", "DELIVERING", "FINISHED"]) {
+    const changed = await call("/api/orders", {
+      method: "PATCH", cookie: ca, body: { id: concurrent[0].data.id, status },
+    });
+    check(changed.status === 200 && changed.data.status === status, "entrega rápida " + status);
+  }
   console.log("Integration checks: " + passed + " passed.");
 } finally {
   const merchants = await db.merchant.findMany({

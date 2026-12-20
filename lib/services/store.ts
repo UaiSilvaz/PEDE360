@@ -1,6 +1,14 @@
 import { db } from "@/lib/db";
+// CLI deployments may have a backgroundUrl column missing from earlier databases.
+export async function legacyBackground(id: string) {
+  const [row] = await db.$queryRaw<{ url: string | null }[]>`
+    SELECT to_jsonb(m)->>'backgroundUrl' AS url FROM "Merchant" AS m WHERE m.id = ${id}
+  `;
+  return row?.url ?? null;
+}
+
 export async function publicStore(slug: string) {
-  return db.merchant.findUnique({
+  const store = await db.merchant.findUnique({
     where: { slug },
     select: {
       id: true,
@@ -42,6 +50,7 @@ export async function publicStore(slug: string) {
           description: true,
           price: true,
           imageUrl: true,
+          images: { orderBy: { position: "asc" }, select: { url: true } },
           featured: true,
           categoryId: true,
           optionGroups: {
@@ -57,4 +66,6 @@ export async function publicStore(slug: string) {
       },
     },
   });
+  if (!store) return null;
+  return { ...store, backgroundUrl: await legacyBackground(store.id) };
 }

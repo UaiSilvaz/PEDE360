@@ -28,6 +28,8 @@ export async function POST(
         id: result.id,
         code: result.code,
         total: result.total,
+        type: result.type,
+        paymentMethod: result.paymentMethod,
         trackingUrl: resolveOrderReceipt(merchant.appearance).trackingEnabled
           ? createOrderTrackingUrl(result.id, result.createdAt)
           : null,

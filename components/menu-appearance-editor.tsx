@@ -1,4 +1,6 @@
 "use client";
+import MenuDetailControls, { type BackgroundProps } from "./menu-detail-controls";
+import { MenuBackground, menuAttributes } from "./menu-surface";
 import {
   Bold,
   Italic,
@@ -63,6 +65,21 @@ const presets: { name: string; style: Partial<MenuAppearance>; colors: Partial<M
     },
   },
   {
+    name: "Sorveteria",
+    style: { segment: "ice-cream", layout: "photos", fontFamily: "rounded", headerAlign: "center", logoSize: 120, logoRadius: 50, productAction: "full", cartPlacement: "dock" },
+    colors: { backgroundColor: "#fff0f9", surfaceColor: "#ffffff", textColor: "#381d38", buttonColor: "#8c3168", buttonTextColor: "#ffffff", coverColor: "#d87da9" },
+  },
+  {
+    name: "Açougue",
+    style: { segment: "butcher", layout: "gallery", headerLayout: "compact", headerAlign: "center", cardShadow: "soft", stickyFilters: true, categoryLayout: "tabs" },
+    colors: { backgroundColor: "#141414", surfaceColor: "#272222", textColor: "#ffffff", buttonColor: "#b91822", buttonTextColor: "#ffffff", coverColor: "#762b38" },
+  },
+  {
+    name: "Cafeteria",
+    style: { layout: "compact", fontFamily: "classic", headerLayout: "compact", categoryLayout: "tabs" },
+    colors: { backgroundColor: "#fcf6ed", surfaceColor: "#fffdfa", textColor: "#382319", buttonColor: "#70432d", buttonTextColor: "#ffffff", coverColor: "#b98554" },
+  },
+  {
     name: "Letra grande",
     style: { layout: "list", fontFamily: "modern", fontSize: 20 },
     colors: {
@@ -101,7 +118,8 @@ export default function MenuAppearanceEditor({
   description,
   logoUrl,
   coverUrl,
-}: {
+  ...background
+}: BackgroundProps & {
   value: MenuAppearance;
   onChange: (value: MenuAppearance) => void;
   name: string;
@@ -153,7 +171,7 @@ export default function MenuAppearanceEditor({
                   type="button"
                   key={preset.name}
                   aria-label={`Aplicar tema ${preset.name}`}
-                  onClick={() => onChange({ ...value, ...preset.colors, ...preset.style })}
+                  onClick={() => onChange({ ...defaultAppearance, ...preset.colors, ...preset.style, receipt: value.receipt, backgroundAsset: value.backgroundAsset })}
                 >
                   <span className="preset-swatches" aria-hidden="true">
                     {[
@@ -268,6 +286,8 @@ export default function MenuAppearanceEditor({
                 >
                   <option value="list">Lista com nome e preço em destaque</option>
                   <option value="photos">Grade com fotos em destaque</option>
+                  <option value="gallery">Galeria panorâmica</option>
+                  <option value="compact">Lista compacta sem fotos</option>
                 </select>
               </label>
               <label>
@@ -311,6 +331,7 @@ export default function MenuAppearanceEditor({
               </label>
             </div>
           </fieldset>
+          <MenuDetailControls value={value} onChange={onChange} {...background} />
         </div>
         <aside className="appearance-preview">
           <div className="appearance-preview-label">
@@ -319,10 +340,11 @@ export default function MenuAppearanceEditor({
           </div>
           <div
             className="storefront custom-menu menu-preview"
-            data-menu-layout={value.layout}
+            {...menuAttributes(value)}
             style={menuStyle(value)}
             aria-label="Prévia do cardápio"
           >
+            <MenuBackground value={value} backgroundUrl={background.backgroundUrl} />
             <div className="store-cover">
               {coverUrl && <img src={coverUrl} alt="Capa da sua loja" />}
             </div>
@@ -343,10 +365,13 @@ export default function MenuAppearanceEditor({
                 </div>
               </div>
             </div>
+            <div className="menu-filters">
+            <div className="store-search">Buscar no cardápio</div>
             <div className="store-cats">
               <span className="menu-preview-category">Todos</span>
               <span>Lanches</span>
               <span>Bebidas</span>
+            </div>
             </div>
             <main className="store-products">
               <section>
@@ -360,6 +385,7 @@ export default function MenuAppearanceEditor({
                     </div>
                     <div className="product-photo">
                       <img src="/landing/burger.jpg" alt="Exemplo de produto" />
+                      <i className="product-add-label">+ <span>Adicionar</span></i>
                     </div>
                   </article>
                   <article>
@@ -370,16 +396,28 @@ export default function MenuAppearanceEditor({
                     </div>
                     <div className="product-photo">
                       <img src="/landing/pizza.jpg" alt="Exemplo de pizza" />
+                      <i className="product-add-label">+ <span>Adicionar</span></i>
                     </div>
                   </article>
                 </div>
               </section>
             </main>
-            <div className="menu-preview-action">
-              <span>Ver pedido</span>
+            <div className="menu-preview-action" aria-hidden="true">
+              <span>{value.cartLabel}</span>
               <strong>R$ 29,90</strong>
             </div>
           </div>
+          <details className="product-window-preview">
+            <summary>Prévia da janela do produto</summary>
+            <div className="custom-menu" style={menuStyle(value)}>
+              <div className="modal product-window">
+                <h3>Burger da casa</h3>
+                <img className="product-detail-image" src="/landing/burger.jpg" alt="Exemplo de produto" />
+                <p>Hambúrguer artesanal, queijo e molho especial.</p>
+                <span className="primary-btn">Adicionar · R$ 29,90</span>
+              </div>
+            </div>
+          </details>
           <small className="appearance-hint">
             Produtos ilustrativos. As fotos e os produtos da sua loja serão
             mantidos.
