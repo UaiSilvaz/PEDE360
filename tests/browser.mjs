@@ -11,7 +11,7 @@ const channel = process.env.PEDE360_BROWSER_CHANNEL || "msedge";
 const engine = { webkit, firefox }[channel] ?? chromium;
 const browser = await engine.launch({
   ...(engine === chromium && { channel }),
-  headless: true,
+  headless: process.env.PEDE360_HEADED !== "1",
 });
 const context = await browser.newContext({
   viewport: { width: 1440, height: 1000 },
@@ -24,7 +24,10 @@ page.on("framenavigated", (frame) => {
   if (frame === page.mainFrame())
     console.log("Browser route: " + new URL(frame.url()).pathname);
 });
-page.on("pageerror", (e) => errors.push(e.message));
+page.on("pageerror", (e) => {
+  console.log("Panel error", new URL(page.url()).pathname, e.message);
+  errors.push(e.message);
+});
 try {
   await page.goto(base + "/cadastro");
   await page.getByLabel("Estado atendido", { exact: true }).selectOption("SP");
@@ -46,6 +49,8 @@ try {
     .getByRole("button", { name: "Criar estabelecimento", exact: true })
     .click();
   await page.waitForURL(base + "/configuracoes/integracoes/whatsapp");
+  // Let the redirected panel finish checking the session before navigating.
+  await page.getByRole("button", { name: "Salvar meu WhatsApp" }).waitFor();
   await page.goto(base + "/painel");
   await page
     .getByRole("heading", { name: "Início", exact: true })

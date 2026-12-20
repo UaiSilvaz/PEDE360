@@ -68,6 +68,13 @@ jobs:
       - run: npm run db:generate
       - run: npm run db:migrate
       - run: npx playwright install --with-deps "$PEDE360_BROWSER_CHANNEL"
+      - name: Provide a virtual audio device for Firefox and WebKit
+        if: matrix.browser == 'firefox' || matrix.browser == 'webkit'
+        run: |
+          sudo apt-get install -y pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=pede360
+          pactl set-default-sink pede360
       - name: Run end-to-end tests
         run: |
           export ORDER_TRACKING_SECRET="$(node -p 'require("node:crypto").randomBytes(32).toString("base64")')"
@@ -83,7 +90,11 @@ jobs:
             node --conditions=react-server --import tsx tests/auto-reply.integration.ts
             node --conditions=react-server --import tsx tests/merchant-webhook.integration.ts
           fi
-          node tests/browser.mjs
+          if [ "$PEDE360_BROWSER_CHANNEL" = firefox ]; then
+            PEDE360_HEADED=1 xvfb-run -a node tests/browser.mjs
+          else
+            node tests/browser.mjs
+          fi
       - name: Show application log on failure
         if: failure()
         run: |

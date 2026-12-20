@@ -75,6 +75,13 @@ export const PUT = endpoint(async (request) => {
     }
   } else if (input.deliveryState === "" || input.deliveryCityId === "")
     region = { deliveryState: null, deliveryCityId: null, deliveryCity: null };
+  // Preserve legacy metadata and uploaded assets. Optional palette overrides
+  // omitted by the editor must be cleared when a new model is applied.
+  const prior = user.merchant.appearance;
+  const retained = prior && typeof prior === "object" && !Array.isArray(prior)
+    ? Object.fromEntries(Object.entries(prior).filter(([key]) =>
+        !["priceColor", "mutedTextColor", "borderColor"].includes(key)))
+    : {};
   const icon = input.appearance?.iconAsset;
   if (icon) await ownedImage(user.merchantId, icon.imageKey, icon.imageUrl);
   const background = input.appearance?.backgroundAsset;
@@ -90,8 +97,7 @@ export const PUT = endpoint(async (request) => {
         ...region,
         appearance: input.appearance
           ? {
-              ...(user.merchant.appearance && typeof user.merchant.appearance === "object"
-                && !Array.isArray(user.merchant.appearance) ? user.merchant.appearance : {}),
+              ...retained,
               ...input.appearance,
               productLayout: input.appearance.layout === "photos" ? "grid" : input.appearance.layout,
               receipt: input.appearance.receipt ?? resolveOrderReceipt(user.merchant.appearance),

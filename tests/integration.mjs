@@ -141,6 +141,7 @@ try {
     cookie: ca,
     body: {
       ...settings,
+      appearance: { ...settings.appearance, priceColor: "#fafafa", mutedTextColor: "#fafafa", borderColor: "#fafafa" },
       name: "Teste A",
       phone: "5511999999999",
       description: "Teste",
@@ -157,6 +158,13 @@ try {
     },
   });
   check(updated.status === 200, "configurações persistidas");
+  const resetTheme = await call("/api/settings", {
+    method: "PUT", cookie: ca,
+    body: { ...updated.data, appearance: { layout: "photos", segment: "general" } },
+  });
+  check(resetTheme.status === 200 && resetTheme.data.appearance.productLayout === "grid" &&
+    ["priceColor", "mutedTextColor", "borderColor"].every(key => !(key in resetTheme.data.appearance)),
+    "trocar modelo remove cores antigas e mantém compatibilidade com a grade");
   const cat = await call("/api/catalog", {
     method: "POST",
     cookie: ca,
