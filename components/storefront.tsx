@@ -24,6 +24,22 @@ type CartItem = {
   optionIds: string[];
   notes: string;
 };
+const savedAddressSchema = z.object({
+  cityId:z.string().max(7), city:z.string().max(120), state:z.string().max(2),
+  neighborhood:z.string().max(100), street:z.string().max(180), number:z.string().max(20),
+  complement:z.string().max(100), reference:z.string().max(180), deliveryZoneId:z.string().optional(),
+});
+type SavedAddress = z.infer<typeof savedAddressSchema>;
+function getSavedAddresses(slug:string): SavedAddress[] {
+  try { return z.array(savedAddressSchema).max(5).parse(JSON.parse(localStorage.getItem("pede360:addresses:"+slug) || "[]")); }
+  catch { return []; }
+}
+function saveAddress(slug:string, address:SavedAddress) {
+  const key=(a:SavedAddress)=>JSON.stringify([a.cityId,a.city,a.neighborhood,a.street,a.number,a.complement]);
+  const next=[address,...getSavedAddresses(slug).filter(a=>key(a)!==key(address))].slice(0,5);
+  localStorage.setItem("pede360:addresses:"+slug,JSON.stringify(next));
+}
+const savedCartSchema = z.array(z.object({productId:z.string(),quantity:z.number().int().min(1).max(99),optionIds:z.array(z.string()).max(100),notes:z.string().max(500)})).max(100);
 type Quote = {
   subtotal: number;
   deliveryFee: number;
@@ -185,6 +201,8 @@ function Checkout({
   const location = useWatch({control,name:"deliveryLocation"});
   const [locating,setLocating]=useState(false);
   const [locationError,setLocationError]=useState("");
+  const [rememberAddress,setRememberAddress]=useState(false);
+  const [savedAddresses,setSavedAddresses]=useState<SavedAddress[] | null>(null);
   const cityId = useWatch({ control, name: "cityId" }) || "";
   const city = useWatch({ control, name: "city" }) || "";
   const state = useWatch({ control, name: "state" }) || "";
@@ -229,6 +247,10 @@ function Checkout({
         method: "POST",
         body: JSON.stringify(review.input),
       });
+      if (!admin && rememberAddress && review.input.type === "DELIVERY") {
+        try { saveAddress(store.slug,savedAddressSchema.parse(review.input)); }
+        catch { toast.error("Pedido confirmado, mas não foi possível salvar o endereço neste dispositivo."); }
+      }
       onConfirmed(receipt);
       void completeSound?.(true);
     } catch (e) {
@@ -326,6 +348,26 @@ function Checkout({
         </label>
         {type === "DELIVERY" && (
           <>
+            {!admin && <div className="span-2 stack">
+              <button type="button" className="outline-btn" onClick={()=>setSavedAddresses(getSavedAddresses(store.slug))}>Escolher endereço salvo neste dispositivo</button>
+              {savedAddresses && <div className="stack">
+                {!savedAddresses.length && <small>Nenhum endereço salvo.</small>}
+                {savedAddresses.map((address,index)=><div className="inline-actions" key={index}>
+                  <button type="button" className="outline-btn" onClick={()=>{
+                    for(const field of ["cityId","city","state","neighborhood","street","number","complement","reference"] as const) setValue(field,address[field],{shouldDirty:true});
+                    const match=store.deliveryZones.find(z=>normalizePlace(z.name)===normalizePlace(address.neighborhood));
+                    setValue("deliveryZoneId",match?.id || (store.deliveryZones.some(z=>z.id===address.deliveryZoneId)?address.deliveryZoneId:undefined) || (store.deliveryZones.length===1?store.deliveryZones[0].id:""));
+                    setValue("deliveryLocation",undefined);
+                    setSavedAddresses(null);
+                  }}>{address.street}, {address.number} · {address.neighborhood}</button>
+                  <button type="button" className="outline-btn" aria-label={"Excluir endereço "+(index+1)} onClick={()=>{
+                    const next=savedAddresses.filter((_,i)=>i!==index);
+                    try {localStorage.setItem("pede360:addresses:"+store.slug,JSON.stringify(next));setSavedAddresses(next);}
+                    catch {toast.error("Não foi possível remover o endereço.");}
+                  }}>Excluir</button>
+                </div>)}
+              </div>}
+            </div>}
             <DeliveryAddressFields
               store={store}
               value={{ cityId, city, state, neighborhood, street }}
@@ -380,6 +422,7 @@ function Checkout({
                 navigator.geolocation.getCurrentPosition(({coords})=>{setValue("deliveryLocation",{latitude:coords.latitude,longitude:coords.longitude});setLocating(false);},()=>{setLocationError("Não foi possível obter a localização. Continue com o endereço informado.");setLocating(false);},{enableHighAccuracy:true,timeout:12000,maximumAge:0});
               }}>{locating?"Obtendo localização…":location?"Atualizar localização do dispositivo":"Usar minha localização (opcional)"}</button>
               <small className="muted">Envie sua localização ao estabelecimento apenas se estiver no endereço da entrega. Ela não substitui o endereço nem altera a taxa.</small>
+              {!admin && <label className="check-label"><input type="checkbox" checked={rememberAddress} onChange={e=>setRememberAddress(e.target.checked)}/> Salvar este endereço neste dispositivo para próximos pedidos (opcional).</label>}
               {location && <div className="inline-actions"><span>Localização anexada</span><button type="button" className="outline-btn" onClick={()=>setValue("deliveryLocation",undefined)}>Remover</button></div>}
               {locationError && <small role="alert">{locationError}</small>}
             </div>
@@ -542,6 +585,33 @@ export default function Storefront({
   const [category, setCategory] = useState("");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartLoaded, setCartLoaded] = useState(false);
+  const cartKey = "pede360:cart:" + store.slug;
+  useEffect(() => {
+    if (admin || preview) return;
+    // Restore only IDs, quantities and choices; use current catalog prices.
+    const timer = setTimeout(() => {
+      try {
+        const raw = savedCartSchema.parse(JSON.parse(localStorage.getItem(cartKey) || "[]"));
+        const restored = raw.flatMap(item => {
+          const product = store.products.find(p => p.id === item.productId);
+          if (!product) return [];
+          try { optionSelection(product.optionGroups, item.optionIds); } catch { return []; }
+          return [{...item,product,key:JSON.stringify([product.id,[...item.optionIds].sort(),item.notes])}];
+        });
+        setCart(old => old.length ? old : restored);
+      } catch { /* Storage disabled or stale. */ }
+      setCartLoaded(true);
+    },0);
+    return () => clearTimeout(timer);
+  },[admin,preview,cartKey,store.products]);
+  useEffect(() => {
+    if(admin || preview || !cartLoaded) return;
+    try {
+      // Do not persist the free-text observations (they may contain personal details).
+      localStorage.setItem(cartKey,JSON.stringify(cart.map(i=>({productId:i.product.id,quantity:i.quantity,optionIds:i.optionIds,notes:""}))));
+    } catch { /* The cart remains usable without browser storage. */ }
+  },[admin,preview,cartLoaded,cart,cartKey]);
   const [selected, setSelected] = useState<CatalogProduct>();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
@@ -827,6 +897,7 @@ export default function Storefront({
               items={cart}
               onConfirmed={(order) => {
                 setCart([]);
+                if (!admin && !preview) { try { localStorage.removeItem(cartKey); } catch { /* storage unavailable */ } }
                 setCartOpen(false);
                 setCheckout(false);
                 setReceipt(order);
