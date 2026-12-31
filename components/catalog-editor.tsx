@@ -15,13 +15,28 @@ import ImageUpload from "./shared/image-upload";
 type Catalog = { products: CatalogProduct[]; categories: Category[] };
 type ProductInput = z.input<typeof productSchema>;
 type Group = z.output<typeof productSchema>["optionGroups"][number];
+function copyGroups(product: CatalogProduct): Group[] {
+  return product.optionGroups.map(g => ({name:g.name,min:g.min,max:g.max,required:g.required,pricingMode:g.pricingMode || "SUM",allowRepeat:g.allowRepeat || false,options:g.options.map(o=>({name:o.name,price:Number(o.price),active:o.active}))}));
+}
+const choice = (name: string) => ({name,price:0,active:true});
+const group = (name: string, options: Group["options"], min=0,max=1,pricingMode: Group["pricingMode"]="SUM",allowRepeat=false): Group => ({name,options,min,max,required:min>0,pricingMode,allowRepeat});
+const presets: Record<string,Group[]> = {
+  "Lanche":[group("Retirar ingredientes",[choice("Cebola"),choice("Tomate"),choice("Alface"),choice("Molho")],0,4,"REMOVE"),group("Adicionais",[choice("Bacon"),choice("Queijo"),choice("Hambúrguer extra")],0,5,"SUM",true)],
+  "Açaí / sorvete":[group("Tamanho",[choice("300 ml"),choice("500 ml"),choice("700 ml")],1,1),group("Complementos inclusos",[choice("Banana"),choice("Granola"),choice("Leite em pó")],0,3),group("Extras",[choice("Paçoca"),choice("Nutella")],0,5,"SUM",true)],
+  "Combo":[group("Escolha o lanche",[choice("Hambúrguer"),choice("Frango")],1,1),group("Acompanhamento",[choice("Batata"),choice("Onion rings")],1,1),group("Bebida",[choice("Refrigerante"),choice("Suco")],1,1)],
+  "Pizza":[group("Sabores",[choice("Calabresa"),choice("Mussarela"),choice("Frango")],1,2,"MAX"),group("Borda",[choice("Sem borda"),choice("Catupiry"),choice("Cheddar")])],
+  "Marmita":[group("Proteína",[choice("Frango"),choice("Carne")],1,1),group("Acompanhamentos",[choice("Arroz"),choice("Feijão"),choice("Salada")],1,3)],
+};
+
 function ProductForm({
   product,
   categories,
+  products,
   onSaved,
 }: {
   product?: CatalogProduct;
   categories: Category[];
+  products: CatalogProduct[];
   onSaved: () => void;
 }) {
   const {
@@ -36,10 +51,7 @@ function ProductForm({
           ...product,
           description: product.description || "",
           price: Number(product.price),
-          optionGroups: product.optionGroups.map((g) => ({
-            ...g,
-            options: g.options.map((o) => ({ ...o, price: Number(o.price) })),
-          })),
+          optionGroups: copyGroups(product),
         }
       : {
           name: "",
@@ -57,14 +69,11 @@ function ProductForm({
   });
   const [busy, setBusy] = useState(false);
   const [groups, setGroups] = useState<Group[]>(
-    product?.optionGroups.map((g) => ({
-      ...g,
-      options: g.options.map((o) => ({ ...o, price: Number(o.price) })),
-    })) || [],
+    product ? copyGroups(product) : [],
   );
   function change(next: Group[]) {
     setGroups(next);
-    setValue("optionGroups", next);
+    setValue("optionGroups", next, { shouldDirty: true, shouldValidate: true });
   }
   return (
     <form
@@ -126,10 +135,24 @@ function ProductForm({
           <input type="checkbox" {...register("featured")} /> Destaque
         </label>
       </div>
-      <h3>Variações e adicionais</h3>
+      <h3>Montagem modular do produto</h3>
+      <p className="muted">Combine grupos independentes, ajuste os nomes, limites e preços. Os modelos são exemplos com acréscimos zerados.</p>
+      <div className="form-grid">
+        <label>Modelo de montagem<select value="" onChange={e=>{const template=presets[e.target.value]; if(template && groups.length+template.length<=15) change([...groups,...structuredClone(template)]);}}><option value="">Acrescentar modelo…</option>{Object.keys(presets).map(name=><option key={name}>{name}</option>)}</select></label>
+        <label>Copiar grupos de outro produto<select value="" onChange={e=>{const source=products.find(p=>p.id===e.target.value);if(source && groups.length+source.optionGroups.length<=15)change([...groups,...copyGroups(source)]);}}><option value="">Escolher produto…</option>{products.filter(p=>p.id!==product?.id && p.optionGroups.length).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      </div>
       {groups.map((group, index) => (
         <fieldset key={index} className="option-editor">
           <legend>Grupo {index + 1}</legend>
+          <div className="inline-actions">
+            <button type="button" className="outline-btn" disabled={!index} onClick={()=>{const next=[...groups];[next[index-1],next[index]]=[next[index],next[index-1]];change(next);}}>Subir</button>
+            <button type="button" className="outline-btn" disabled={index===groups.length-1} onClick={()=>{const next=[...groups];[next[index],next[index+1]]=[next[index+1],next[index]];change(next);}}>Descer</button>
+            <button type="button" className="outline-btn" disabled={groups.length>=15} onClick={()=>change([...groups,structuredClone(group)])}>Duplicar grupo</button>
+          </div>
+          <label>Regra de cobrança<select value={group.pricingMode} onChange={e=>{const mode=e.target.value as Group["pricingMode"];change(groups.map((g,i)=>i===index?{...g,pricingMode:mode,...(mode==="REMOVE"?{min:0,required:false,allowRepeat:false,options:g.options.map(o=>({...o,price:0}))}:{})}:g));}}>
+            <option value="SUM">Somar os acréscimos</option><option value="MAX">Maior acréscimo</option><option value="AVERAGE">Média dos acréscimos</option><option value="REMOVE">Retirar ingredientes sem cobrar</option>
+          </select></label>
+          <label><input type="checkbox" disabled={group.pricingMode==="REMOVE"} checked={group.allowRepeat} onChange={e=>change(groups.map((g,i)=>i===index?{...g,allowRepeat:e.target.checked}:g))}/> Permitir várias unidades do mesmo adicional</label>
           <div className="form-grid">
             <label>
               Nome
@@ -212,6 +235,7 @@ function ProductForm({
               />
               <input
                 aria-label="Preço adicional"
+                disabled={group.pricingMode === "REMOVE"}
                 type="number"
                 step=".01"
                 min="0"
@@ -233,6 +257,7 @@ function ProductForm({
                   )
                 }
               />
+              <label><input type="checkbox" checked={option.active} onChange={e=>change(groups.map((g,i)=>i===index?{...g,options:g.options.map((o,j)=>j===oi?{...o,active:e.target.checked}:o)}:g))}/> Disponível</label>
               <button
                 type="button"
                 className="outline-btn"
@@ -299,6 +324,8 @@ function ProductForm({
               min: 0,
               max: 1,
               required: false,
+              pricingMode: "SUM",
+              allowRepeat: false,
               options: [{ name: "", price: 0, active: true }],
             },
           ])
@@ -479,6 +506,7 @@ export default function CatalogEditor() {
           <ProductForm
             product={editing === "new" ? undefined : editing}
             categories={data.categories}
+            products={data.products}
             onSaved={() => {
               setEditing(null);
               void resource.refresh();
