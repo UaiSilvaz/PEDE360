@@ -1,6 +1,7 @@
 import { menuAppearanceSchema } from "@/lib/menu-appearance";
 import { z } from "zod";
 import { phoneSchema } from "@/lib/phone";
+import { pricingModes } from "@/lib/menu-options";
 export const imageFields = {
   imageUrl: z.string().max(2000).nullable().optional(),
   imageKey: z.string().max(500).nullable().optional(),
@@ -11,6 +12,8 @@ export const optionGroupSchema = z
     min: z.number().int().min(0).max(30),
     max: z.number().int().min(1).max(30),
     required: z.boolean(),
+    pricingMode: z.enum(pricingModes).default("SUM"),
+    allowRepeat: z.boolean().default(false),
     options: z
       .array(
         z.object({
@@ -25,8 +28,9 @@ export const optionGroupSchema = z
   .refine(
     (g) =>
       g.max >= g.min &&
-      g.min <= g.options.filter((o) => o.active).length &&
-      (!g.required || g.options.some((o) => o.active)),
+      (g.allowRepeat || g.min <= g.options.filter((o) => o.active).length) &&
+      (!(g.required || g.min > 0) || g.options.some((o) => o.active)) &&
+      (g.pricingMode !== "REMOVE" || (!g.allowRepeat && g.min === 0 && !g.required && g.options.every(o => o.price === 0))),
     "Regras de seleção inválidas.",
   );
 export const productSchema = z.object({

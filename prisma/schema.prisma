@@ -141,6 +141,8 @@ model OptionGroup {
   min       Int             @default(0)
   max       Int             @default(1)
   required  Boolean         @default(false)
+  pricingMode String        @default("SUM")
+  allowRepeat Boolean       @default(false)
   position  Int             @default(0)
   options   ProductOption[]
 }
@@ -213,6 +215,8 @@ model Order {
   discount       Decimal           @default(0) @db.Decimal(10, 2)
   total          Decimal           @db.Decimal(10, 2)
   address        String?
+  deliveryLatitude Float?
+  deliveryLongitude Float?
   tableNumber    String?
   notes          String?
   scheduledAt    DateTime?
