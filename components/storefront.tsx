@@ -16,6 +16,7 @@ import { menuAttributes, MenuBackground } from "./menu-surface";
 import OrderConfirmation from "./order-confirmation";
 import DeliveryAddressFields from "./delivery-address-fields";
 import { normalizePlace } from "@/lib/geography/text";
+import { menuUnitPrice, optionSelection } from "@/lib/menu-options";
 type CartItem = {
   key: string;
   product: CatalogProduct;
@@ -23,21 +24,29 @@ type CartItem = {
   optionIds: string[];
   notes: string;
 };
+const savedAddressSchema = z.object({
+  cityId:z.string().max(7), city:z.string().max(120), state:z.string().max(2),
+  neighborhood:z.string().max(100), street:z.string().max(180), number:z.string().max(20),
+  complement:z.string().max(100), reference:z.string().max(180), deliveryZoneId:z.string().optional(),
+});
+type SavedAddress = z.infer<typeof savedAddressSchema>;
+function getSavedAddresses(slug:string): SavedAddress[] {
+  try { return z.array(savedAddressSchema).max(5).parse(JSON.parse(localStorage.getItem("pede360:addresses:"+slug) || "[]")); }
+  catch { return []; }
+}
+function saveAddress(slug:string, address:SavedAddress) {
+  const key=(a:SavedAddress)=>JSON.stringify([a.cityId,a.city,a.neighborhood,a.street,a.number,a.complement]);
+  const next=[address,...getSavedAddresses(slug).filter(a=>key(a)!==key(address))].slice(0,5);
+  localStorage.setItem("pede360:addresses:"+slug,JSON.stringify(next));
+}
+const savedCartSchema = z.array(z.object({productId:z.string(),quantity:z.number().int().min(1).max(99),optionIds:z.array(z.string()).max(100),notes:z.string().max(500)})).max(100);
 type Quote = {
   subtotal: number;
   deliveryFee: number;
   discount: number;
   total: number;
 };
-function itemPrice(item: CartItem) {
-  return (
-    Number(item.product.price) +
-    item.product.optionGroups
-      .flatMap((g) => g.options)
-      .filter((o) => item.optionIds.includes(o.id))
-      .reduce((s, o) => s + Number(o.price), 0)
-  );
-}
+function itemPrice(item: CartItem) { return menuUnitPrice(item.product, item.optionIds); }
 function ProductChoices({
   product,
   onAdd,
@@ -70,41 +79,38 @@ function ProductChoices({
         </div>
       )}
       <p>{product.description}</p>
-      {product.optionGroups.map((g) => (
-        <fieldset className="option-editor" key={g.id}>
-          <legend>
-            {g.name} · {g.required ? "obrigatório" : "opcional"} ·{" "}
-            {Math.max(g.min, g.required ? 1 : 0)} a {g.max}
-          </legend>
-          {g.options.map((o) => (
-            <label className="option-choice" key={o.id}>
-              <input
-                type="checkbox"
-                checked={ids.includes(o.id)}
-                onChange={(e) => {
-                  setError("");
-                  if (!e.target.checked)
-                    setIds(ids.filter((id) => id !== o.id));
-                  else if (g.max === 1)
-                    setIds([
-                      ...ids.filter(
-                        (id) => !g.options.some((x) => x.id === id),
-                      ),
-                      o.id,
-                    ]);
-                  else if (
-                    g.options.filter((x) => ids.includes(x.id)).length < g.max
-                  )
-                    setIds([...ids, o.id]);
-                  else setError("Escolha no máximo " + g.max + " em " + g.name);
-                }}
-              />
-              <span>{o.name}</span>
-              <strong>+ {money(o.price)}</strong>
-            </label>
-          ))}
-        </fieldset>
-      ))}
+      {product.optionGroups.map((g) => {
+        const count = ids.filter(id => g.options.some(o => o.id === id)).length;
+        const remove = g.pricingMode === "REMOVE";
+        return <fieldset className="option-editor" key={g.id}>
+          <legend>{g.name} · {g.required || g.min > 0 ? "obrigatório" : "opcional"} · {count}/{g.max}</legend>
+          <small className="muted">{remove ? "Marque apenas o que deseja retirar." : g.pricingMode === "MAX" ? "Será cobrado o maior acréscimo." : g.pricingMode === "AVERAGE" ? "Será cobrada a média dos acréscimos." : "Escolha de " + Math.max(g.min, g.required ? 1 : 0) + " a " + g.max + " opções."}</small>
+          {g.options.filter(o => o.active).map(o => {
+            const amount = ids.filter(id => id === o.id).length;
+            function adjust(delta: number) {
+              setError("");
+              if (delta < 0) {
+                const index = ids.indexOf(o.id);
+                if (index !== -1) setIds(ids.filter((_, i) => i !== index));
+              } else if (g.max === 1) setIds([...ids.filter(id => !g.options.some(x => x.id === id)), o.id]);
+              else if (count < g.max) setIds([...ids, o.id]);
+              else setError("Escolha no máximo " + g.max + " em " + g.name);
+            }
+            return g.allowRepeat && !remove ? <div className="option-choice" key={o.id}>
+              <span>{o.name}</span><strong>{Number(o.price) ? "+ " + money(o.price) : "Incluso"}</strong>
+              <div className="qty">
+                <button type="button" disabled={!amount} aria-label={"Remover " + o.name} onClick={() => adjust(-1)}><Minus size={14}/></button>
+                <span>{amount}</span>
+                <button type="button" disabled={count >= g.max && g.max !== 1} aria-label={"Acrescentar " + o.name} onClick={() => adjust(1)}><Plus size={14}/></button>
+              </div>
+            </div> : <label className="option-choice" key={o.id}>
+              <input type="checkbox" checked={amount > 0} onChange={e => adjust(e.target.checked ? 1 : -1)} />
+              <span>{remove ? "Sem " + o.name : o.name}</span>
+              <strong>{remove ? "Sem cobrança" : Number(o.price) ? "+ " + money(o.price) : "Incluso"}</strong>
+            </label>;
+          })}
+        </fieldset>;
+      })}
       <label>
         Observações do item
         <textarea
@@ -122,24 +128,13 @@ function ProductChoices({
       <button
         className="primary-btn full"
         onClick={() => {
-          for (const g of product.optionGroups) {
-            const n = g.options.filter((o) => ids.includes(o.id)).length;
-            if (n < Math.max(g.min, g.required ? 1 : 0) || n > g.max) {
-              setError("Confira suas escolhas em " + g.name);
-              return;
-            }
-          }
+          try { optionSelection(product.optionGroups, ids); }
+          catch (e) { setError(e instanceof Error ? e.message : "Confira suas escolhas."); return; }
           onAdd(ids, notes);
         }}
       >
         Adicionar ·{" "}
-        {money(
-          Number(product.price) +
-            product.optionGroups
-              .flatMap((g) => g.options)
-              .filter((o) => ids.includes(o.id))
-              .reduce((s, o) => s + Number(o.price), 0),
-        )}
+        {money(menuUnitPrice(product, ids))}
       </button>
     </div>
   );
@@ -203,6 +198,11 @@ function Checkout({
   });
   const type = useWatch({ control, name: "type" });
   const payment = useWatch({ control, name: "paymentMethod" });
+  const location = useWatch({control,name:"deliveryLocation"});
+  const [locating,setLocating]=useState(false);
+  const [locationError,setLocationError]=useState("");
+  const [rememberAddress,setRememberAddress]=useState(false);
+  const [savedAddresses,setSavedAddresses]=useState<SavedAddress[] | null>(null);
   const cityId = useWatch({ control, name: "cityId" }) || "";
   const city = useWatch({ control, name: "city" }) || "";
   const state = useWatch({ control, name: "state" }) || "";
@@ -247,6 +247,10 @@ function Checkout({
         method: "POST",
         body: JSON.stringify(review.input),
       });
+      if (!admin && rememberAddress && review.input.type === "DELIVERY") {
+        try { saveAddress(store.slug,savedAddressSchema.parse(review.input)); }
+        catch { toast.error("Pedido confirmado, mas não foi possível salvar o endereço neste dispositivo."); }
+      }
       onConfirmed(receipt);
       void completeSound?.(true);
     } catch (e) {
@@ -344,6 +348,46 @@ function Checkout({
         </label>
         {type === "DELIVERY" && (
           <>
+            {!admin && <div className="span-2 stack">
+              <button type="button" className="outline-btn" onClick={()=>setSavedAddresses(getSavedAddresses(store.slug))}>Escolher endereço salvo neste dispositivo</button>
+              {savedAddresses && <div className="stack">
+                {!savedAddresses.length && <small>Nenhum endereço salvo.</small>}
+                {savedAddresses.map((address,index)=><div className="inline-actions" key={index}>
+                  <button type="button" className="outline-btn" onClick={()=>{
+                    for(const field of ["cityId","city","state","neighborhood","street","number","complement","reference"] as const) setValue(field,address[field],{shouldDirty:true});
+                    const match=store.deliveryZones.find(z=>normalizePlace(z.name)===normalizePlace(address.neighborhood));
+                    setValue("deliveryZoneId",match?.id || (store.deliveryZones.some(z=>z.id===address.deliveryZoneId)?address.deliveryZoneId:undefined) || (store.deliveryZones.length===1?store.deliveryZones[0].id:""));
+                    setValue("deliveryLocation",undefined);
+                    setSavedAddresses(null);
+                  }}>{address.street}, {address.number} · {address.neighborhood}</button>
+                  <button type="button" className="outline-btn" aria-label={"Excluir endereço "+(index+1)} onClick={()=>{
+                    const next=savedAddresses.filter((_,i)=>i!==index);
+                    try {localStorage.setItem("pede360:addresses:"+store.slug,JSON.stringify(next));setSavedAddresses(next);}
+                    catch {toast.error("Não foi possível remover o endereço.");}
+                  }}>Excluir</button>
+                </div>)}
+              </div>}
+            </div>}
+            <DeliveryAddressFields
+              store={store}
+              value={{ cityId, city, state, neighborhood, street }}
+              onChange={(values) => {
+                if (values.neighborhood !== undefined || values.cityId !== undefined) {
+                  const match=store.deliveryZones.find(z=>normalizePlace(z.name)===normalizePlace(values.neighborhood||""));
+                  setValue("deliveryZoneId",match?.id || (store.deliveryZones.length===1 ? store.deliveryZones[0].id : ""));
+                  setValue("deliveryLocation",undefined);
+                } else if(values.street!==undefined)setValue("deliveryLocation",undefined);
+                for (const key of [
+                  "cityId",
+                  "city",
+                  "state",
+                  "neighborhood",
+                  "street",
+                ] as const)
+                  if (values[key] !== undefined)
+                    setValue(key, values[key], { shouldDirty: true });
+              }}
+            />
             <label>
               Taxa de entrega
               <select
@@ -358,21 +402,6 @@ function Checkout({
                 ))}
               </select>
             </label>
-            <DeliveryAddressFields
-              store={store}
-              value={{ cityId, city, state, neighborhood, street }}
-              onChange={(values) => {
-                for (const key of [
-                  "cityId",
-                  "city",
-                  "state",
-                  "neighborhood",
-                  "street",
-                ] as const)
-                  if (values[key] !== undefined)
-                    setValue(key, values[key], { shouldDirty: true });
-              }}
-            />
             <label>
               Número
               <input {...register("number")} />
@@ -385,6 +414,18 @@ function Checkout({
               Referência
               <input {...register("reference")} />
             </label>
+            <div className="span-2 stack">
+              <button type="button" className="outline-btn" disabled={locating} onClick={()=>{
+                setLocationError("");
+                if(!navigator.geolocation){setLocationError("Localização indisponível neste navegador.");return;}
+                setLocating(true);
+                navigator.geolocation.getCurrentPosition(({coords})=>{setValue("deliveryLocation",{latitude:coords.latitude,longitude:coords.longitude});setLocating(false);},()=>{setLocationError("Não foi possível obter a localização. Continue com o endereço informado.");setLocating(false);},{enableHighAccuracy:true,timeout:12000,maximumAge:0});
+              }}>{locating?"Obtendo localização…":location?"Atualizar localização do dispositivo":"Usar minha localização (opcional)"}</button>
+              <small className="muted">Envie sua localização ao estabelecimento apenas se estiver no endereço da entrega. Ela não substitui o endereço nem altera a taxa.</small>
+              {!admin && <label className="check-label"><input type="checkbox" checked={rememberAddress} onChange={e=>setRememberAddress(e.target.checked)}/> Salvar este endereço neste dispositivo para próximos pedidos (opcional).</label>}
+              {location && <div className="inline-actions"><span>Localização anexada</span><button type="button" className="outline-btn" onClick={()=>setValue("deliveryLocation",undefined)}>Remover</button></div>}
+              {locationError && <small role="alert">{locationError}</small>}
+            </div>
           </>
         )}
         {type === "TABLE" && (
@@ -467,6 +508,7 @@ function Checkout({
                   : "")
               : "Retirada / atendimento no estabelecimento"}
           </p>
+          {review.input.type === "DELIVERY" && review.input.deliveryLocation && <p>Localização anexada para o entregador.</p>}
           <p>Pagamento: {review.input.paymentMethod}</p>
           <div className="totals">
             <div>
@@ -543,6 +585,33 @@ export default function Storefront({
   const [category, setCategory] = useState("");
   const [query, setQuery] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [cartLoaded, setCartLoaded] = useState(false);
+  const cartKey = "pede360:cart:" + store.slug;
+  useEffect(() => {
+    if (admin || preview) return;
+    // Restore only IDs, quantities and choices; use current catalog prices.
+    const timer = setTimeout(() => {
+      try {
+        const raw = savedCartSchema.parse(JSON.parse(localStorage.getItem(cartKey) || "[]"));
+        const restored = raw.flatMap(item => {
+          const product = store.products.find(p => p.id === item.productId);
+          if (!product) return [];
+          try { optionSelection(product.optionGroups, item.optionIds); } catch { return []; }
+          return [{...item,product,key:JSON.stringify([product.id,[...item.optionIds].sort(),item.notes])}];
+        });
+        setCart(old => old.length ? old : restored);
+      } catch { /* Storage disabled or stale. */ }
+      setCartLoaded(true);
+    },0);
+    return () => clearTimeout(timer);
+  },[admin,preview,cartKey,store.products]);
+  useEffect(() => {
+    if(admin || preview || !cartLoaded) return;
+    try {
+      // Do not persist the free-text observations (they may contain personal details).
+      localStorage.setItem(cartKey,JSON.stringify(cart.map(i=>({productId:i.product.id,quantity:i.quantity,optionIds:i.optionIds,notes:""}))));
+    } catch { /* The cart remains usable without browser storage. */ }
+  },[admin,preview,cartLoaded,cart,cartKey]);
   const [selected, setSelected] = useState<CatalogProduct>();
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
@@ -828,6 +897,7 @@ export default function Storefront({
               items={cart}
               onConfirmed={(order) => {
                 setCart([]);
+                if (!admin && !preview) { try { localStorage.removeItem(cartKey); } catch { /* storage unavailable */ } }
                 setCartOpen(false);
                 setCheckout(false);
                 setReceipt(order);
@@ -841,11 +911,7 @@ export default function Storefront({
                   <div>
                     <b>{i.product.name}</b>
                     <small>
-                      {i.product.optionGroups
-                        .flatMap((g) => g.options)
-                        .filter((o) => i.optionIds.includes(o.id))
-                        .map((o) => o.name)
-                        .join(", ")}
+                      {optionSelection(i.product.optionGroups, i.optionIds, true).map(o => o.name).join(", ")}
                     </small>
                     <small>{i.notes}</small>
                     <strong>{money(itemPrice(i) * i.quantity)}</strong>

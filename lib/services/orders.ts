@@ -285,6 +285,8 @@ export async function createOrder(
               discount: discount / 100,
               total: total / 100,
               address,
+              deliveryLatitude: input.type === "DELIVERY" ? input.deliveryLocation?.latitude : undefined,
+              deliveryLongitude: input.type === "DELIVERY" ? input.deliveryLocation?.longitude : undefined,
               notes: input.notes,
               cpf: input.cpf || null,
               cashChangeFor: input.cashChangeFor,

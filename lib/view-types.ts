@@ -11,6 +11,8 @@ export type OptionGroup = {
   min: number;
   max: number;
   required: boolean;
+  pricingMode?: "SUM" | "MAX" | "AVERAGE" | "REMOVE";
+  allowRepeat?: boolean;
   options: Option[];
 };
 export type CatalogProduct = {
@@ -87,6 +89,8 @@ export type OrderView = {
   discount: string;
   deliveryFee: string;
   address: string | null;
+  deliveryLatitude?: number | null;
+  deliveryLongitude?: number | null;
   notes: string | null;
   paymentMethod: string;
   tableNumber: string | null;

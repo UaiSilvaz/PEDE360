@@ -36,6 +36,7 @@ export const orderSchema = z
     neighborhood: z.string().max(100).default(""),
     reference: z.string().max(180).default(""),
     deliveryZoneId: z.string().optional(),
+    deliveryLocation: z.object({latitude:z.number().min(-90).max(90),longitude:z.number().min(-180).max(180)}).strict().optional(),
     tableNumber: z.string().max(20).optional(),
     scheduledAt: z.iso.datetime().optional(),
     paymentMethod: z.enum([

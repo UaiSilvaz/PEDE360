@@ -149,6 +149,7 @@ export default function OrdersLive({
                 {selected.tableNumber && "· Mesa " + selected.tableNumber}
               </p>
               <p>{selected.address}</p>
+              {selected.deliveryLatitude != null && selected.deliveryLongitude != null && <a className="outline-btn" href={"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(selected.deliveryLatitude+","+selected.deliveryLongitude)} target="_blank" rel="noreferrer">Abrir localização enviada pelo cliente</a>}
               <span className="badge badge-green">
                 {statusLabels[selected.status]}
               </span>

@@ -125,3 +125,18 @@ test("storage bloqueia caminhos fora da pasta", () => {
     "tenant/products/file.webp",
   );
 });
+
+test("montagem modular: repetição, remoção e regras de preço", () => {
+  const p = {...product, price:20, optionGroups:[
+    {id:"extra",name:"Adicionais",min:0,max:3,required:false,allowRepeat:true,options:[{id:"bacon",name:"Bacon",price:3,active:true}]},
+    {id:"remove",name:"Retirar",min:0,max:2,required:false,pricingMode:"REMOVE",options:[{id:"onion",name:"Cebola",price:0,active:true}]},
+    {id:"flavor",name:"Sabores",min:1,max:2,required:true,pricingMode:"MAX",options:[{id:"a",name:"A",price:5,active:true},{id:"b",name:"B",price:8,active:true}]}
+  ]};
+  const item=priceItem(p,2,["bacon","bacon","onion","a","b"]);
+  assert.equal(item.unitPrice,34); assert.equal(item.total,68);
+  assert(item.options.create.some(o=>o.name==="Sem Cebola" && o.price===0));
+  assert.throws(()=>priceItem(p,1,["onion","onion","a"]));
+  assert.throws(()=>priceItem(p,1,["bacon","bacon","bacon","bacon","a"]));
+  const avg=priceItem({...p,optionGroups:p.optionGroups.map(g=>g.id==="flavor"?{...g,pricingMode:"AVERAGE"}:g)},1,["a","b"]);
+  assert.equal(avg.unitPrice,26.5);
+});
